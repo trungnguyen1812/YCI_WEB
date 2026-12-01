@@ -51,7 +51,47 @@
 
         </section>
 
-        <!-- Hàng 2: 2 cột quy định -->
+        <!-- Hàng 2: Loại thuê & Tiền cọc -->
+        <section class="settings-grid" style="margin-top:20px;">
+
+            <!-- ── Loại thuê (thời gian) ── -->
+            <div class="surface settings-panel">
+                <h2><i data-lucide="clock" style="width:15px;height:15px;"></i> Loại thuê theo thời gian</h2>
+                <p class="settings-hint">
+                    Định nghĩa các mốc thời gian thuê: <code>1 giờ</code>, <code>4 giờ</code>, <code>1 ngày</code>...
+                    Mỗi loại sẽ được dùng để gán giá riêng cho từng thiết bị.
+                </p>
+                <form class="inline-form" data-rental-type-form>
+                    <input type="hidden" name="idRentalType">
+                    <input name="type" type="text" placeholder="VD: 1 giờ, 4 giờ, 1 ngày..." required>
+                    <button class="icon-button" type="submit" aria-label="Lưu" title="Lưu">
+                        <i data-lucide="save"></i>
+                    </button>
+                </form>
+                <div class="compact-list" data-rental-type-list></div>
+            </div>
+
+            <!-- ── Mức cọc ── -->
+            <div class="surface settings-panel">
+                <h2><i data-lucide="shield-check" style="width:15px;height:15px;"></i> Mức đặt cọc</h2>
+                <p class="settings-hint">
+                    Các mức tiền cọc theo % tổng đơn. Nhân viên chọn mức khi xác nhận đơn thuê.
+                </p>
+                <form class="inline-form" data-deposit-type-form>
+                    <input type="hidden" name="idDepositType">
+                    <input name="type" type="text" placeholder="Tên mức cọc (VD: Cọc 30%)..." required>
+                    <input name="percentDeposit" type="number" min="0" max="100" placeholder="% (0–100)" required
+                           style="width:100px;">
+                    <button class="icon-button" type="submit" aria-label="Lưu" title="Lưu">
+                        <i data-lucide="save"></i>
+                    </button>
+                </form>
+                <div class="compact-list" data-deposit-type-list></div>
+            </div>
+
+        </section>
+
+        <!-- Hàng 3: 2 cột quy định -->
         <section class="settings-grid" style="margin-top:20px;">
 
             <!-- ── Quy định thuê ── -->

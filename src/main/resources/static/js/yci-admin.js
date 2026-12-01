@@ -822,31 +822,75 @@
             }
 
             // ── BƯỚC 1: Kiểm tra thiết bị ──────────────────────
+            // Lưu trạng thái checked của từng thiết bị (mặc định tất cả đã nhận lại)
+            if (!wiz.deviceChecked) {
+                wiz.deviceChecked = devices.map(() => true);
+            }
+
+            function updateDeviceCard(i) {
+                const checked = wiz.deviceChecked[i];
+                const card    = document.getElementById("deviceCard" + i);
+                const track   = document.getElementById("toggleTrack" + i);
+                const thumb   = document.getElementById("toggleThumb" + i);
+                const badge   = document.getElementById("deviceBadge" + i);
+                if (!card) return;
+                card.style.borderColor  = checked ? "#1c8f65"  : "#e2e8f0";
+                card.style.background   = checked ? "#f0fdf8"  : "#f8fafc";
+                track.style.background  = checked ? "#1c8f65"  : "#cbd5e1";
+                thumb.style.transform   = checked ? "translateX(20px)" : "translateX(2px)";
+                badge.textContent       = checked ? "Đã nhận"  : "Chưa nhận";
+                badge.style.color       = checked ? "#1c8f65"  : "#94a3b8";
+                badge.style.background  = checked ? "#dcfce7"  : "#f1f5f9";
+            }
+
             function renderStep1() {
                 document.getElementById("wizardBody").innerHTML = `
+                    <style>
+                        .wiz-toggle-wrap{display:flex;align-items:center;gap:12px;padding:14px 16px;
+                            border:2px solid;border-radius:12px;cursor:pointer;user-select:none;
+                            transition:border-color .2s,background .2s;}
+                        .wiz-toggle{position:relative;width:44px;height:24px;flex-shrink:0;}
+                        .wiz-toggle input{opacity:0;width:0;height:0;position:absolute;}
+                        .wiz-toggle-track{position:absolute;inset:0;border-radius:34px;
+                            transition:background .25s;cursor:pointer;}
+                        .wiz-toggle-thumb{position:absolute;top:2px;width:20px;height:20px;
+                            background:#fff;border-radius:50%;transition:transform .25s;
+                            box-shadow:0 1px 4px rgba(0,0,0,.25);}
+                    </style>
                     <p style="font-size:13px;color:var(--muted);margin:0 0 14px;">
                         Xác nhận đã nhận lại đầy đủ thiết bị từ khách hàng.
                     </p>
-                    <div style="display:grid;gap:8px;margin-bottom:16px;">
+                    <div style="display:grid;gap:10px;margin-bottom:16px;">
                         ${devices.map((d, i) => `
-                        <label style="display:flex;align-items:center;gap:12px;padding:12px 14px;
-                            border:1px solid var(--line);border-radius:10px;cursor:pointer;
-                            background:#fff7fb;user-select:none;">
-                            <input type="checkbox" id="chkDevice${i}" checked
-                                style="width:18px;height:18px;accent-color:var(--teal);flex-shrink:0;">
+                        <div id="deviceCard${i}" class="wiz-toggle-wrap"
+                            style="border-color:#1c8f65;background:#f0fdf8;">
+                            <label class="wiz-toggle" title="Tích nếu đã nhận lại thiết bị">
+                                <input type="checkbox" id="chkDevice${i}" checked>
+                                <span class="wiz-toggle-track" id="toggleTrack${i}"
+                                    style="background:#1c8f65;"></span>
+                                <span class="wiz-toggle-thumb" id="toggleThumb${i}"
+                                    style="transform:translateX(20px);"></span>
+                            </label>
                             <div style="flex:1;min-width:0;">
-                                <strong style="font-size:14px;">
+                                <strong style="font-size:14px;display:block;">
                                     ${YCI.escapeHtml(d.productBookingDTO?.nameProduct || 'Thiết bị')}
                                 </strong>
-                                <p style="font-size:12px;color:var(--muted);margin:2px 0 0;">
+                                <p style="font-size:12px;color:var(--muted);margin:3px 0 0;">
                                     ${YCI.escapeHtml(d.productBookingDTO?.serialNumber || '')}
                                     ${d.productBookingDTO?.brand ? '· ' + YCI.escapeHtml(d.productBookingDTO.brand) : ''}
                                 </p>
                             </div>
-                            <span style="font-size:13px;color:var(--teal-dark);font-weight:700;white-space:nowrap;">
-                                ${YCI.money(d.totalPrice)}
-                            </span>
-                        </label>`).join("")}
+                            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+                                <span style="font-size:13px;color:var(--teal-dark);font-weight:700;white-space:nowrap;">
+                                    ${YCI.money(d.totalPrice)}
+                                </span>
+                                <span id="deviceBadge${i}"
+                                    style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;
+                                        color:#1c8f65;background:#dcfce7;">
+                                    Đã nhận
+                                </span>
+                            </div>
+                        </div>`).join("")}
                     </div>
                     <label style="font-size:12px;font-weight:700;color:var(--muted);display:grid;gap:5px;margin-bottom:20px;">
                         GHI CHÚ TÌNH TRẠNG
@@ -862,6 +906,29 @@
                         </button>
                     </div>`;
                 YCI.iconRefresh();
+
+                // Khôi phục trạng thái đã lưu và gắn sự kiện toggle
+                devices.forEach((_, i) => {
+                    const chk = document.getElementById("chkDevice" + i);
+                    if (!chk) return;
+                    chk.checked = wiz.deviceChecked[i];
+                    updateDeviceCard(i);
+
+                    // Click cả card đều toggle
+                    const card = document.getElementById("deviceCard" + i);
+                    card?.addEventListener("click", (e) => {
+                        // Tránh double-toggle khi click vào label>input (browser tự toggle)
+                        if (e.target === chk) return;
+                        chk.checked = !chk.checked;
+                        wiz.deviceChecked[i] = chk.checked;
+                        updateDeviceCard(i);
+                    });
+                    chk.addEventListener("change", () => {
+                        wiz.deviceChecked[i] = chk.checked;
+                        updateDeviceCard(i);
+                    });
+                });
+
                 document.getElementById("wizNext1")?.addEventListener("click", () => {
                     wiz.description = document.getElementById("wizDescInput")?.value?.trim() || "";
                     wiz.step = 2; renderStepBar(); renderStep2();
@@ -1077,16 +1144,15 @@
                             <span style="font-size:11px;color:var(--muted);">Khách CK trước khi nhận máy</span>
                         </label>
                     </div>
-                    <!-- Xác nhận đã thu -->
-                    <label id="confirmPayLabel" style="display:none;align-items:center;gap:10px;
+                    <!-- Trạng thái đã thu (tự hiện khi đủ tiền / CK xong) -->
+                    <div id="confirmPayLabel" style="display:none;align-items:center;gap:10px;
                         padding:11px 14px;background:#f0fdf9;border:1px solid #6ee7b7;
-                        border-radius:10px;margin-bottom:16px;cursor:pointer;user-select:none;">
-                        <input type="checkbox" id="chkPayConfirm"
-                            style="width:18px;height:18px;accent-color:#1c8f65;flex-shrink:0;">
+                        border-radius:10px;margin-bottom:16px;">
+                        <span style="font-size:18px;">✅</span>
                         <span id="confirmPayText" style="font-size:13px;font-weight:600;color:#065f46;">
-                            Đã nhận tiền mặt từ khách
+                            Đã nhận đủ tiền
                         </span>
-                    </label>` : `
+                    </div>` : `
                     <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;
                         background:#e6fbf1;border:1px solid #6ee7b7;border-radius:10px;margin-bottom:16px;">
                         <span style="font-size:20px;">✅</span>
@@ -1115,9 +1181,30 @@
                     const optCash     = document.getElementById("optCash");
                     const optTransfer = document.getElementById("optTransfer");
                     const confirmLbl  = document.getElementById("confirmPayLabel");
-                    const confirmChk  = document.getElementById("chkPayConfirm");
                     const confirmTxt  = document.getElementById("confirmPayText");
                     const confirmBtn  = document.getElementById("wizConfirm");
+
+                    // Polling interval cho chuyển khoản
+                    let transferPollTimer = null;
+
+                    function stopTransferPoll() {
+                        if (transferPollTimer) { clearInterval(transferPollTimer); transferPollTimer = null; }
+                    }
+
+                    function enableComplete(msg) {
+                        confirmTxt.textContent         = msg;
+                        confirmLbl.style.display       = "flex";
+                        confirmBtn.disabled            = false;
+                        confirmBtn.style.opacity       = "1";
+                        confirmBtn.style.pointerEvents = "auto";
+                    }
+
+                    function disableComplete() {
+                        confirmLbl.style.display       = "none";
+                        confirmBtn.disabled            = true;
+                        confirmBtn.style.opacity       = ".4";
+                        confirmBtn.style.pointerEvents = "none";
+                    }
 
                     // Container hiện nội dung phụ (bộ đếm tiền mặt / QR CK)
                     confirmLbl.insertAdjacentHTML("beforebegin",
@@ -1125,24 +1212,9 @@
                     const payDetailBox = document.getElementById("payDetailBox");
 
                     function renderCashPanel() {
+                        stopTransferPoll();
                         const denoms = [500000,200000,100000,50000,20000,10000,5000,2000,1000];
                         let received = 0;
-
-                        function updateConfirm() {
-                            const enough = received >= stillOwed;
-                            if (enough) {
-                                confirmTxt.textContent   = received === stillOwed
-                                    ? "Đã nhận đủ tiền"
-                                    : "Đã nhận đủ, tiền thối: " + YCI.money(received - stillOwed);
-                                confirmLbl.style.display = "flex";
-                            } else {
-                                confirmLbl.style.display = "none";
-                                confirmChk.checked       = false;
-                                confirmBtn.disabled      = true;
-                                confirmBtn.style.opacity = ".4";
-                                confirmBtn.style.pointerEvents = "none";
-                            }
-                        }
 
                         function renderCash() {
                             const change = received - stillOwed;
@@ -1151,8 +1223,6 @@
                                     border-radius:12px;padding:14px;">
                                     <p style="font-size:12px;font-weight:800;text-transform:uppercase;
                                         letter-spacing:.07em;color:#7c3aed;margin:0 0 10px;">💵 Tiền mặt</p>
-
-                                    <!-- Nút nhanh -->
                                     <div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px;">
                                         <button type="button" id="btnPayExact"
                                             style="padding:7px 14px;border-radius:9px;border:2px solid #7c3aed;
@@ -1172,8 +1242,6 @@
                                             background:#fff0f0;color:#b91c1c;font-size:13px;font-weight:600;
                                             cursor:pointer;">↺ Reset</button>
                                     </div>
-
-                                    <!-- Tổng kết -->
                                     <div style="display:grid;gap:6px;font-size:13px;">
                                         <div style="display:flex;justify-content:space-between;align-items:center;">
                                             <span style="color:var(--muted);">Khách đưa</span>
@@ -1197,35 +1265,43 @@
                                     </div>
                                 </div>`;
 
+                            // Tự enable nút khi đủ tiền — không cần check thêm
+                            if (received >= stillOwed) {
+                                enableComplete(received === stillOwed
+                                    ? "Đã nhận đủ tiền"
+                                    : "Đã nhận đủ — tiền thối: " + YCI.money(received - stillOwed));
+                            } else {
+                                disableComplete();
+                            }
+
                             document.getElementById("btnPayExact")?.addEventListener("click", () => {
-                                received = stillOwed;
-                                renderCash(); updateConfirm();
+                                received = stillOwed; renderCash();
                             });
                             document.getElementById("btnResetCash")?.addEventListener("click", () => {
-                                received = 0;
-                                renderCash(); updateConfirm();
+                                received = 0; renderCash();
                             });
                             payDetailBox.querySelectorAll("[data-add]").forEach(btn => {
                                 btn.addEventListener("click", () => {
-                                    received += Number(btn.dataset.add);
-                                    renderCash(); updateConfirm();
+                                    received += Number(btn.dataset.add); renderCash();
                                 });
                             });
                         }
+                        disableComplete();
                         renderCash();
-                        confirmLbl.style.display = "none"; // ẩn cho đến khi đủ tiền
                     }
 
                     async function renderTransferPanel() {
+                        stopTransferPoll();
+                        disableComplete();
                         payDetailBox.innerHTML = `<div style="text-align:center;padding:12px;color:var(--muted);font-size:13px;">Đang tải QR...</div>`;
                         try {
-                            const bank   = await YCI.apiGet("/api/bank-info");
-                            const bk     = bank.data || bank;
+                            const bank    = await YCI.apiGet("/api/bank-info");
+                            const bk      = bank.data || bank;
                             const content = encodeURIComponent("Thanh toan don " + codeLabel);
-                            const qrUrl  = "https://qr.sepay.vn/img?acc=" + bk.accountNumber
-                                         + "&bank=" + bk.bankCode
-                                         + "&amount=" + Math.round(stillOwed)
-                                         + "&des=" + content + "&template=compact";
+                            const qrUrl   = "https://qr.sepay.vn/img?acc=" + bk.accountNumber
+                                          + "&bank=" + bk.bankCode
+                                          + "&amount=" + Math.round(stillOwed)
+                                          + "&des=" + content + "&template=compact";
                             payDetailBox.innerHTML = `
                                 <div style="background:#f0f9ff;border:1px solid #7dd3fc;
                                     border-radius:12px;padding:14px;text-align:center;">
@@ -1256,9 +1332,70 @@
                                             <p style="font-size:13px;font-weight:800;color:#0369a1;margin:0;">Thanh toan don ${YCI.escapeHtml(codeLabel)}</p>
                                         </div>
                                     </div>
+                                    <!-- Trạng thái polling -->
+                                    <div id="transferPollStatus" style="margin-top:12px;padding:9px 12px;
+                                        background:#fff;border:1px solid #bae6fd;border-radius:9px;
+                                        font-size:12px;color:#0369a1;display:flex;align-items:center;gap:7px;">
+                                        <span style="display:inline-block;width:8px;height:8px;border-radius:50%;
+                                            background:#38bdf8;animation:ck-pulse 1.5s infinite;flex-shrink:0;"></span>
+                                        Đang chờ xác nhận chuyển khoản...
+                                    </div>
+                                    <style>@keyframes ck-pulse{0%,100%{opacity:1}50%{opacity:.25}}</style>
                                 </div>`;
-                            confirmTxt.textContent   = "Khách đã chuyển khoản " + YCI.money(stillOwed) + " thành công";
-                            confirmLbl.style.display = "flex";
+
+                            // ── Polling SePay mỗi 3 giây ─────────────────────
+                            let pollCount = 0;
+                            const MAX_POLL = 200; // ~10 phút
+                            transferPollTimer = setInterval(async () => {
+                                pollCount++;
+                                if (pollCount > MAX_POLL) {
+                                    stopTransferPoll();
+                                    const el = document.getElementById("transferPollStatus");
+                                    if (el) {
+                                        el.innerHTML = `<span style="color:#b45309;font-weight:700;">⏰ Hết thời gian chờ. Kiểm tra thủ công.</span>`;
+                                    }
+                                    return;
+                                }
+                                try {
+                                    const status = await YCI.apiGet("/api/deposit/status/" + booking.idBooking);
+                                    const paid   = status?.data?.paid || status?.paid;
+                                    if (paid) {
+                                        stopTransferPoll();
+                                        // Cập nhật UI
+                                        const el = document.getElementById("transferPollStatus");
+                                        if (el) {
+                                            el.style.borderColor = "#6ee7b7";
+                                            el.style.background  = "#e6fbf1";
+                                            el.innerHTML = `<span style="color:#065f46;font-weight:700;font-size:13px;">✅ Chuyển khoản thành công!</span>`;
+                                        }
+                                        // Tự động hoàn tất đơn
+                                        try {
+                                            confirmBtn.disabled = true;
+                                            confirmBtn.style.opacity = ".6";
+                                            confirmBtn.innerHTML = '<i data-lucide="loader-2" style="width:15px;height:15px;animation:spin 1s linear infinite;"></i> Đang xử lý...';
+                                            YCI.iconRefresh();
+                                            await YCI.apiJson("/api/admin/booking/complete", "PUT", {
+                                                bookingId:      booking.idBooking,
+                                                lateHours:      wiz.lateHours,
+                                                lateFeePerHour: wiz.feePerHour,
+                                                cleaningFee:    wiz.cleaningFee,
+                                                damageFee:      wiz.damageFee,
+                                                description:    wiz.description,
+                                                paymentMethod:  "transfer"
+                                            });
+                                            YCI.toast("✅ Chuyển khoản thành công — Đã hoàn tất đơn " + codeLabel, "success");
+                                            closeReturnWizard();
+                                            closeModal();
+                                            await load();
+                                        } catch (err) {
+                                            // Complete thất bại → cho bấm thủ công
+                                            wiz.payMethod = "transfer";
+                                            enableComplete("Chuyển khoản thành công — nhấn Hoàn tất để xác nhận");
+                                        }
+                                    }
+                                } catch { /* ignore poll errors */ }
+                            }, 3000);
+
                         } catch {
                             payDetailBox.innerHTML = `<p style="color:var(--muted);font-size:13px;">Không tải được QR.</p>`;
                         }
@@ -1271,10 +1408,7 @@
                         optCash.style.background       = isCash  ? "var(--surface-2)" : "#fff";
                         optTransfer.style.borderColor  = !isCash ? "var(--teal)" : "var(--line)";
                         optTransfer.style.background   = !isCash ? "var(--surface-2)" : "#fff";
-                        confirmChk.checked             = false;
-                        confirmBtn.disabled            = true;
-                        confirmBtn.style.opacity       = ".4";
-                        confirmBtn.style.pointerEvents = "none";
+                        disableComplete();
                         if (isCash) renderCashPanel();
                         else await renderTransferPanel();
                     }
@@ -1282,12 +1416,11 @@
                     optCash.addEventListener("click",     () => selectMethod("cash"));
                     optTransfer.addEventListener("click", () => selectMethod("transfer"));
 
-                    confirmChk?.addEventListener("change", () => {
-                        const ok = confirmChk.checked;
-                        confirmBtn.disabled            = !ok;
-                        confirmBtn.style.opacity       = ok ? "1"    : ".4";
-                        confirmBtn.style.pointerEvents = ok ? "auto" : "none";
-                    });
+                    // Dừng polling khi thoát wizard
+                    document.getElementById("returnWizardClose")?.addEventListener("click",
+                        stopTransferPoll, { once: true });
+                    document.getElementById("wizBack3")?.addEventListener("click",
+                        stopTransferPoll, { once: true });
                 }
 
                 document.getElementById("wizBack3")?.addEventListener("click", () => {
@@ -2314,6 +2447,83 @@
                 label: "statusCode"
             },
             {
+                name: "rentalType",
+                form: "[data-rental-type-form]",
+                list: "[data-rental-type-list]",
+                load: "/api/admin/rental-type",
+                add: ["/api/admin/rental-type", "POST"],
+                update: ["/api/admin/rental-type", "PUT"],
+                remove: (item) => `/api/admin/rental-type/id=${item.idRentalType}`,
+                id: "idRentalType",
+                label: "type",
+                renderItem: (item) => {
+                    // Nhận diện loại giờ / ngày để hiển thị badge màu
+                    const isHour  = /gi[oờ]|hour/i.test(item.type);
+                    const isDay   = /ng[àa]y|day/i.test(item.type);
+                    const badgeColor = isHour ? "var(--teal-dark)" : isDay ? "#4f6fae" : "var(--muted)";
+                    const badgeBg   = isHour ? "#e6fbf1"          : isDay ? "#eef2ff" : "#f1f5f9";
+                    const icon      = isHour ? "clock"            : isDay ? "calendar" : "timer";
+                    return `
+                    <div class="compact-item">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <i data-lucide="${icon}" style="width:14px;height:14px;color:${badgeColor};flex-shrink:0;"></i>
+                            <div>
+                                <strong>${YCI.escapeHtml(item.type)}</strong>
+                                <p style="font-size:11px;color:var(--muted);margin:1px 0 0;">
+                                    <span style="display:inline-block;padding:1px 7px;border-radius:20px;
+                                        font-weight:700;font-size:10px;
+                                        color:${badgeColor};background:${badgeBg};">
+                                        ${isHour ? "Theo giờ" : isDay ? "Theo ngày" : "Tùy chỉnh"}
+                                    </span>
+                                    &nbsp;ID: ${item.idRentalType}
+                                </p>
+                            </div>
+                        </div>
+                        <div class="button-row">
+                            <button class="icon-button" type="button" data-config-edit="${item.idRentalType}" aria-label="Sửa"><i data-lucide="pencil"></i></button>
+                            <button class="icon-button danger" type="button" data-config-delete="${item.idRentalType}" aria-label="Xóa"><i data-lucide="trash-2"></i></button>
+                        </div>
+                    </div>`;
+                }
+            },
+            {
+                name: "depositType",
+                form: "[data-deposit-type-form]",
+                list: "[data-deposit-type-list]",
+                load: "/api/deposit-type",
+                add: ["/api/admin/deposit-type", "POST"],
+                update: ["/api/admin/deposit-type", "PUT"],
+                remove: (item) => `/api/admin/deposit-type/id=${item.idDepositType}`,
+                id: "idDepositType",
+                label: "type",
+                renderItem: (item) => {
+                    const pct = Number(item.percentDeposit || 0);
+                    // Màu theo mức cọc
+                    const color = pct >= 70 ? "#bd1f54" : pct >= 40 ? "#d97706" : "#1c8f65";
+                    const bg    = pct >= 70 ? "#fff0f0"  : pct >= 40 ? "#fffbeb" : "#f0fdf8";
+                    return `
+                    <div class="compact-item">
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <div style="display:flex;align-items:center;justify-content:center;
+                                width:40px;height:40px;border-radius:10px;flex-shrink:0;
+                                background:${bg};border:1.5px solid ${color}20;">
+                                <strong style="font-size:13px;color:${color};">${pct}%</strong>
+                            </div>
+                            <div>
+                                <strong>${YCI.escapeHtml(item.type)}</strong>
+                                <p style="font-size:11px;color:var(--muted);margin:1px 0 0;">
+                                    Đặt cọc <strong style="color:${color};">${pct}%</strong> tổng đơn
+                                </p>
+                            </div>
+                        </div>
+                        <div class="button-row">
+                            <button class="icon-button" type="button" data-config-edit="${item.idDepositType}" aria-label="Sửa"><i data-lucide="pencil"></i></button>
+                            <button class="icon-button danger" type="button" data-config-delete="${item.idDepositType}" aria-label="Xóa"><i data-lucide="trash-2"></i></button>
+                        </div>
+                    </div>`;
+                }
+            },
+            {
                 name: "rentalRegulation",
                 form: "[data-rental-regulation-form]",
                 list: "[data-rental-regulation-list]",
@@ -2357,7 +2567,10 @@
 
             async function load() {
                 items = YCI.unwrapList(await YCI.apiGet(config.load));
-                list.innerHTML = items.map((item) => `
+                list.innerHTML = items.map((item) => {
+                    // Nếu config có hàm renderItem tùy chỉnh thì dùng, không thì render mặc định
+                    if (config.renderItem) return config.renderItem(item);
+                    return `
                     <div class="compact-item">
                         <div>
                             <strong>${YCI.escapeHtml(item[config.label] || "-")}</strong>
@@ -2367,8 +2580,8 @@
                             <button class="icon-button" type="button" data-config-edit="${item[config.id]}" aria-label="Sửa"><i data-lucide="pencil"></i></button>
                             <button class="icon-button danger" type="button" data-config-delete="${item[config.id]}" aria-label="Xóa"><i data-lucide="trash-2"></i></button>
                         </div>
-                    </div>
-                `).join("") || `<p class="muted">Chưa có dữ liệu.</p>`;
+                    </div>`;
+                }).join("") || `<p class="muted">Chưa có dữ liệu.</p>`;
                 YCI.iconRefresh();
             }
 
@@ -2398,6 +2611,8 @@
                             form.elements[key].value = item[key] ?? "";
                         }
                     });
+                    // Scroll form về đầu để người dùng thấy
+                    form.scrollIntoView({ behavior: "smooth", block: "nearest" });
                 }
                 if (remove) {
                     const item = items.find((entry) => String(entry[config.id]) === remove.dataset.configDelete);

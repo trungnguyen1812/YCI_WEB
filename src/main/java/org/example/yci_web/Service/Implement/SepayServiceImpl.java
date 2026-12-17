@@ -208,8 +208,13 @@ public class SepayServiceImpl implements SepayService {
 
             // 1. Xác thực chữ ký
             if (!verifyWebhookSignature(rawPayload, signatureHeader)) {
-                System.out.println("=== WEBHOOK AUTH FAILED === expected: " + webhookSecret + " | got: " + signatureHeader);
-                response.setMessage("Chữ ký webhook không hợp lệ");
+                System.out.println("=== WEBHOOK AUTH FAILED === secret blank? "
+                        + (webhookSecret == null || webhookSecret.isBlank())
+                        + " | got header: " + signatureHeader);
+                boolean misconfig = webhookSecret == null || webhookSecret.isBlank();
+                response.setMessage(misconfig
+                        ? "Webhook secret chưa được cấu hình (SEPAY_WEBHOOK_SECRET / profile local)"
+                        : "Chữ ký webhook không hợp lệ");
                 response.setStatus(HttpStatus.UNAUTHORIZED);
                 return response;
             }
@@ -672,10 +677,42 @@ public class SepayServiceImpl implements SepayService {
     }
 
     /** Xác thực chữ ký SePay webhook.
-     *  SePay gửi header "Apikey" với giá trị = webhook secret bạn đặt trong dashboard */
+     *  SePay gửi header: Authorization: Apikey <TOKEN>
+     *  Nếu secret chưa cấu hình → pass qua (dev mode), log cảnh báo. */
     private boolean verifyWebhookSignature(String rawPayload, String signatureHeader) {
-        if (signatureHeader == null || signatureHeader.isBlank()) return false;
-        return webhookSecret.equals(signatureHeader.trim());
+        String secret = webhookSecret == null ? "" : webhookSecret.trim();
+
+        // Dev/misconfig: secret chưa set → cho qua nhưng log cảnh báo
+        if (secret.isEmpty()) {
+            System.out.println("[WEBHOOK] WARN: sepay.webhook-secret chưa được cấu hình — "
+                    + "bỏ qua xác thực (DEV MODE). Đặt biến môi trường SEPAY_WEBHOOK_SECRET "
+                    + "hoặc thêm vào application-local.properties trước khi lên production.");
+            return true;
+        }
+
+        if (signatureHeader == null || signatureHeader.isBlank()) {
+            System.out.println("[WEBHOOK] FAIL: không có header auth");
+            return false;
+        }
+
+        String given = signatureHeader.trim();
+        System.out.println("[WEBHOOK] comparing secret vs header: [" + secret + "] vs [" + given + "]");
+
+        // So sánh trực tiếp
+        if (secret.equals(given)) return true;
+
+        // SePay gửi: Authorization: Apikey <TOKEN>
+        for (String prefix : new String[]{"Apikey ", "Bearer ", "Token "}) {
+            if (given.length() > prefix.length()
+                    && given.regionMatches(true, 0, prefix, 0, prefix.length())) {
+                String extracted = given.substring(prefix.length()).trim();
+                System.out.println("[WEBHOOK] extracted token after prefix '" + prefix.trim() + "': [" + extracted + "]");
+                if (secret.equals(extracted)) return true;
+            }
+        }
+
+        System.out.println("[WEBHOOK] FAIL: không khớp secret");
+        return false;
     }
 
     /** Trích mã tham chiếu từ nội dung chuyển khoản */

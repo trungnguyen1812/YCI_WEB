@@ -66,7 +66,7 @@
                 </div>
 
                 <!-- Form đặt lịch -->
-                <form class="surface booking-date-form" data-booking-form>
+                <form class="surface booking-date-form" data-booking-form id="bookingForm">
                     <input type="hidden" name="userId" th:value="${currentUser.idUser}">
 
                     <div class="section-heading tight" style="margin-bottom:18px;">
@@ -148,7 +148,7 @@
                     <small>Cọc thực thu do nhân viên áp dụng khi xác nhận đơn.</small>
                 </div>
 
-                <button class="button primary full" type="submit">
+                <button class="button primary full" type="submit" form="bookingForm">
                     <i data-lucide="send"></i> Xác nhận đặt thuê
                 </button>
             </div>
@@ -204,6 +204,74 @@
         </div>
 
     </main>
+
+    <!-- ═══════════════════════════════════════════════════
+         MODAL: THANH TOÁN CỌC QR (mở ngay sau khi xác nhận đặt thuê)
+    ═══════════════════════════════════════════════════ -->
+    <div class="pmodal-overlay" id="modalQR" hidden aria-modal="true" role="dialog">
+        <div class="pmodal-box" style="max-width:440px;">
+            <div class="pmodal-header">
+                <div>
+                    <p class="eyebrow">Thanh toán cọc</p>
+                    <h2 id="qrModalTitle">Quét mã QR để chuyển khoản</h2>
+                </div>
+                <button class="bmodal-close" type="button" id="closeQrModal" aria-label="Đóng">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+            <div class="pmodal-body" style="padding:20px 24px 0;">
+                <!-- QR image -->
+                <div style="text-align:center;margin-bottom:16px;">
+                    <img id="qrImage" src="" alt="QR thanh toán"
+                        style="width:220px;height:220px;border-radius:12px;border:1px solid var(--line);display:block;margin:0 auto;">
+                    <div id="qrPaidBadge" hidden
+                        style="margin-top:12px;padding:10px 16px;border-radius:10px;background:#e6fbf1;color:#0e7a50;font-weight:700;font-size:15px;">
+                        ✅ Đã thanh toán thành công!
+                    </div>
+                </div>
+
+                <!-- Bank info -->
+                <div style="background:#fff7fb;border-radius:10px;padding:14px 16px;margin-bottom:14px;border:1px solid var(--line);">
+                    <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                        <span style="color:var(--muted);font-size:13px;">Ngân hàng</span>
+                        <strong id="qrBankCode" style="font-size:13px;"></strong>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                        <span style="color:var(--muted);font-size:13px;">Số tài khoản</span>
+                        <strong id="qrAccountNo" style="font-size:13px;font-family:monospace;"></strong>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                        <span style="color:var(--muted);font-size:13px;">Tên TK</span>
+                        <strong id="qrAccountName" style="font-size:13px;"></strong>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                        <span style="color:var(--muted);font-size:13px;">Số tiền</span>
+                        <strong id="qrAmount" style="font-size:15px;color:var(--teal-dark);"></strong>
+                    </div>
+                    <div style="padding:8px 10px;background:#fff;border-radius:8px;border:1px dashed rgba(233,30,131,.35);">
+                        <p style="font-size:11px;color:var(--muted);margin:0 0 3px;font-weight:700;text-transform:uppercase;">Nội dung chuyển khoản (bắt buộc)</p>
+                        <p id="qrTransferContent" style="font-size:15px;font-weight:800;color:var(--teal-dark);margin:0;letter-spacing:.04em;word-break:break-all;"></p>
+                    </div>
+                </div>
+
+                <!-- Countdown + status -->
+                <div style="text-align:center;margin-bottom:16px;">
+                    <p style="font-size:12px;color:var(--muted);">Hết hạn lúc: <strong id="qrExpiresAt"></strong></p>
+                    <div id="qrPollingStatus" style="font-size:13px;color:var(--muted);margin-top:6px;">
+                        <span class="notif-spinner" style="display:inline-block;margin-right:6px;"></span>
+                        Đang chờ xác nhận thanh toán...
+                    </div>
+                    <p style="font-size:12px;color:var(--muted);margin-top:8px;">
+                        Đơn đã được ghi nhận. Bạn có thể đóng màn hình này và thanh toán sau trong mục "Đơn của tôi".
+                    </p>
+                </div>
+
+                <div class="pmodal-footer" style="padding:14px 0 0;">
+                    <button class="button ghost" type="button" id="closeQrModal2" style="width:100%;">Đóng — thanh toán sau</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
 
     <footer th:replace="~{fragments/layout :: footer}"></footer>

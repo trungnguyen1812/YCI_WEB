@@ -223,6 +223,12 @@ public class BookingServiceImpl implements BookingService {
 
         messageResponse.setMessage("Đặt lịch thuê thành công");
         messageResponse.setStatus(HttpStatus.OK);
+        // Trả về id + mã đơn để frontend mở ngay modal thanh toán cọc QR
+        messageResponse.setData(java.util.Map.of(
+                "idBooking", bookingEntity.getIdBooking(),
+                "bookingCode", bookingEntity.getBookingCode() == null
+                        ? "HD" + String.format("%06d", bookingEntity.getIdBooking())
+                        : bookingEntity.getBookingCode()));
         return messageResponse;
     }
 
@@ -302,50 +308,62 @@ public class BookingServiceImpl implements BookingService {
         MessageResponse messageResponse = new MessageResponse();
         try {
             BookingEntity bookingEntity = bookingRepository.findById(acceptBookingRequest.getBookingId()).get();
-            try {
-                StatusEntity statusEntity = statusRepository.findByStatusCode("ACCEPTED");
-                try {
-                    PaymentsMethodEntity paymentsMethodEntity = paymentsMethodRepository.findById(acceptBookingRequest.getPaymentMethodId()).get();
-                    try {
-                        DepositTypeEntity depositTypeEntity = depositTypeRepository.findById(acceptBookingRequest.getDepositTypeId()).get();
-                        bookingEntity.setDepositTypeEntity(depositTypeEntity);
-                        bookingEntity.setStatusEntity(statusEntity);
 
-                        Double depositPrice = (depositTypeEntity.getPercentDeposit() * bookingEntity.getTotalAmount()) / 100;
+            // Chỉ cho xác nhận đơn còn ở trạng thái chờ — chặn xác nhận trùng
+            String currentStatusCode = bookingEntity.getStatusEntity() == null
+                    ? "" : bookingEntity.getStatusEntity().getStatusCode();
+            if (!isWaitingStatus(currentStatusCode)) {
+                messageResponse.setMessage("Đơn đã được xử lý (trạng thái hiện tại: "
+                        + currentStatusCode + "). Không thể xác nhận lại");
+                messageResponse.setStatus(HttpStatus.BAD_REQUEST);
+                return messageResponse;
+            }
+
+            try {
+                PaymentsMethodEntity paymentsMethodEntity = paymentsMethodRepository.findById(acceptBookingRequest.getPaymentMethodId()).get();
+                try {
+                    DepositTypeEntity depositTypeEntity = depositTypeRepository.findById(acceptBookingRequest.getDepositTypeId()).get();
+                    bookingEntity.setDepositTypeEntity(depositTypeEntity);
+                    bookingEntity.setStatusEntity(findOrCreateStatus("ACCEPTED"));
+
+                    Double depositPrice = (depositTypeEntity.getPercentDeposit() * bookingEntity.getTotalAmount()) / 100;
+
+                    // Nếu đơn đã có khoản cọc PAID (SePay) → chỉ đổi trạng thái,
+                    // tuyệt đối không ghi thêm dòng cọc thứ hai gây trùng tiền.
+                    boolean depositAlreadyPaid = bookingEntity.getPaymentBookingEntities().stream()
+                            .anyMatch(p -> "PAID".equalsIgnoreCase(p.getPaymentStatus()));
+                    if (!depositAlreadyPaid) {
                         PaymentBookingEntity paymentBookingEntity = new PaymentBookingEntity();
                         paymentBookingEntity.setPaymentsMethodEntity(paymentsMethodEntity);
                         paymentBookingEntity.setBookingEntity(bookingEntity);
                         paymentBookingEntity.setPaidAt(LocalDateTime.now());
                         paymentBookingEntity.setPrice(depositPrice);
                         paymentBookingEntity.setRemainAmount(bookingEntity.getTotalAmount() - depositPrice);
-                        paymentBookingEntity.setNote("Tiền cọc (" + depositTypeEntity.getPercentDeposit().intValue() + "%)");
+                        paymentBookingEntity.setPaymentStatus("PAID");
+                        paymentBookingEntity.setNote("Tiền cọc (" + depositTypeEntity.getPercentDeposit().intValue() + "% — thu tại quầy)");
                         paymentBookingRepository.save(paymentBookingEntity);
-
-                        bookingRepository.save(bookingEntity);
-
-                        // ── Thông báo ──────────────────────────────────────────
-                        Long customerId = bookingEntity.getUserEntity().getIdUser();
-                        notificationService.push(customerId,
-                                "Đơn thuê đã được xác nhận ✅",
-                                "Đơn thuê #" + bookingEntity.getIdBooking() + " đã được xác nhận. Vui lòng đến nhận thiết bị đúng giờ.",
-                                "SUCCESS", "/orders");
-
-                        messageResponse.setMessage("Xác nhận đơn thuê thành công");
-                        messageResponse.setStatus(HttpStatus.OK);
-                        return messageResponse;
-                    } catch (NoSuchElementException ex) {
-                        messageResponse.setMessage("Không tìm thấy loại tiền cọc");
-                        messageResponse.setStatus(HttpStatus.NOT_FOUND);
-                        return messageResponse;
                     }
+
+                    bookingRepository.save(bookingEntity);
+
+                    // ── Thông báo ──────────────────────────────────────────
+                    Long customerId = bookingEntity.getUserEntity().getIdUser();
+                    notificationService.push(customerId,
+                            "Đơn thuê đã được xác nhận ✅",
+                            "Đơn thuê #" + bookingEntity.getIdBooking() + " đã được xác nhận. Vui lòng đến nhận thiết bị đúng giờ.",
+                            "SUCCESS", "/orders");
+
+                    messageResponse.setMessage("Xác nhận đơn thuê thành công");
+                    messageResponse.setStatus(HttpStatus.OK);
+                    return messageResponse;
                 } catch (NoSuchElementException ex) {
-                    messageResponse.setMessage("Không tìm thấy phương thức thanh toán");
+                    messageResponse.setMessage("Không tìm thấy loại tiền cọc");
                     messageResponse.setStatus(HttpStatus.NOT_FOUND);
                     return messageResponse;
                 }
             } catch (NoSuchElementException ex) {
+                messageResponse.setMessage("Không tìm thấy phương thức thanh toán");
                 messageResponse.setStatus(HttpStatus.NOT_FOUND);
-                messageResponse.setMessage("Không tìm thấy trạng thái đơn thuê");
                 return messageResponse;
             }
         } catch (NoSuchElementException ex) {
@@ -364,8 +382,9 @@ public class BookingServiceImpl implements BookingService {
                 StatusEntity statusEntity = statusRepository.findById(updateStatusBookingRequest.getStatusId()).get();
                 bookingEntity.setStatusEntity(statusEntity);
                 if (statusEntity.getStatusCode().equals("RENTING")) {
+                    // Đảm bảo trạng thái RENTED luôn tồn tại — null sẽ làm mất trạng thái thiết bị
+                    StatusEntity statusProduct = findOrCreateStatus("RENTED");
                     for (BookingDetailEntity bookingDetailEntity : bookingEntity.getBookingDetailEntities()) {
-                        StatusEntity statusProduct = statusRepository.findByStatusCode("RENTED");
                         bookingDetailEntity.getProductEntity().setStatusEntity(statusProduct);
                     }
                 }
@@ -585,6 +604,7 @@ public class BookingServiceImpl implements BookingService {
         return normalized.equals("WAITING ACCEPT")
                 || normalized.equals("WAITING_ACCEPT")
                 || normalized.equals("PENDING")
+                || normalized.equals("PENDING_DEPOSIT")
                 || normalized.equals("CHỜ XÁC NHẬN");
     }
 

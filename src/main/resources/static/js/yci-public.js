@@ -904,9 +904,85 @@
                 if (inputTimeEnd.value <= inputTimeStart.value) { YCI.toast("Giờ kết thúc phải sau giờ bắt đầu.", "error"); return; }
                 payload = { timeStart:toBackend(inputTimeStart.value), timeEnd:toBackend(inputTimeEnd.value), note:form.elements.note.value||"", userId:Number(form.elements.userId.value), totalAmount:calcTotal(), idRentalType:rt.idRentalType, productIds:selectedProducts.map(p=>p.idProduct) };
             }
-            try { await YCI.apiJson("/api/booking","POST",payload); await YCI.clearCart(); YCI.toast("Đã gửi yêu cầu thuê.","success"); setTimeout(()=>window.location.assign("/orders"),700); }
+            const submitBtn = document.querySelector('button[form="bookingForm"]') || form.querySelector('[type="submit"]');
+            if (submitBtn) { submitBtn.disabled = true; }
+            try {
+                const res = await YCI.apiJson("/api/booking","POST",payload);
+                await YCI.clearCart();
+                const created = (res && res.data) || {};
+                YCI.toast("Đã gửi yêu cầu thuê. Vui lòng thanh toán cọc để hoàn tất.","success");
+                // Không chuyển trang — mở ngay modal thanh toán cọc QR cho đơn vừa tạo
+                openDepositQrModal(created.idBooking, created.bookingCode);
+            }
             catch(err){ YCI.toast(err.message,"error"); }
+            finally { if (submitBtn) { submitBtn.disabled = false; } }
         });
+
+        // ── Modal thanh toán cọc QR (ngay sau khi xác nhận đặt thuê) ──
+        const modalQR      = document.getElementById("modalQR");
+        const qrImage      = document.getElementById("qrImage");
+        const qrPaidBadge  = document.getElementById("qrPaidBadge");
+        const qrPolling    = document.getElementById("qrPollingStatus");
+        let   qrPollInterval = null;
+
+        function closeBookingQrModal() {
+            if (qrPollInterval) { clearInterval(qrPollInterval); qrPollInterval = null; }
+            if (!modalQR) return;
+            modalQR.classList.remove("is-open");
+            modalQR.addEventListener("transitionend", () => {
+                modalQR.hidden = true;
+                document.body.classList.remove("bmodal-open");
+            }, { once: true });
+        }
+        document.getElementById("closeQrModal")?.addEventListener("click", closeBookingQrModal);
+        document.getElementById("closeQrModal2")?.addEventListener("click", closeBookingQrModal);
+        modalQR?.addEventListener("click", e => { if (e.target === modalQR) closeBookingQrModal(); });
+
+        async function openDepositQrModal(idBooking, bookingCode) {
+            if (!idBooking) { window.location.assign("/orders"); return; }
+            try {
+                const qr = YCI.unwrapData(await YCI.apiGet(`/api/deposit/qr/${idBooking}`));
+                if (!qr || qr.error) {
+                    YCI.toast((qr && qr.error) ? qr.error : "Không tạo được mã QR thanh toán.", "error");
+                    return;
+                }
+                document.getElementById("qrModalTitle").textContent =
+                    `Cọc đơn ${bookingCode || ("#" + idBooking)}`;
+                qrImage.src = qr.qrImageUrl || "";
+                qrPaidBadge.hidden = true;
+                qrPolling.hidden = false;
+                qrImage.style.opacity = "1";
+                document.getElementById("qrBankCode").textContent       = qr.bankCode || "";
+                document.getElementById("qrAccountNo").textContent      = qr.accountNumber || "";
+                document.getElementById("qrAccountName").textContent    = qr.accountName || "";
+                document.getElementById("qrAmount").textContent        = YCI.money(qr.amount);
+                document.getElementById("qrTransferContent").textContent = qr.referenceCode || "";
+                document.getElementById("qrExpiresAt").textContent       = qr.expiresAt
+                    ? new Date(qr.expiresAt).toLocaleString("vi-VN") : "—";
+                modalQR.hidden = false;
+                document.body.classList.add("bmodal-open");
+                requestAnimationFrame(() => modalQR.classList.add("is-open"));
+
+                if (qrPollInterval) clearInterval(qrPollInterval);
+                qrPollInterval = setInterval(async () => {
+                    try {
+                        const res = await YCI.apiGet(`/api/deposit/status/${idBooking}`);
+                        const data = res.data || res;
+                        if (data.depositPaid) {
+                            clearInterval(qrPollInterval);
+                            qrPollInterval = null;
+                            qrPaidBadge.hidden = false;
+                            qrPolling.hidden = true;
+                            qrImage.style.opacity = "0.4";
+                            YCI.toast("Đã thanh toán cọc. Đơn của bạn đã được xác nhận.","success");
+                            setTimeout(() => window.location.assign("/orders"), 1800);
+                        }
+                    } catch (_) {}
+                }, 4000);
+            } catch (err) {
+                YCI.toast(err.message, "error");
+            }
+        }
 
         // ── Init ───────────────────────────────────────────────
         async function loadPaged(url) { let p=1,tp=1,it=[]; do{const s=url.includes("?")?"&":"?";const r=await YCI.apiGet(`${url}${s}page=${p}`);it.push(...YCI.unwrapList(r));tp=Number(r.totalPage||1);p++;}while(p<=tp); return it; }

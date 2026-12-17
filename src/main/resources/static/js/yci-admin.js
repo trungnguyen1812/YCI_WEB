@@ -538,27 +538,46 @@
                                 const isWaiting = booking.status === "WAITING ACCEPT"
                                     || booking.status === "WAITING_ACCEPT"
                                     || booking.status === "PENDING_DEPOSIT";
-                                if (isWaiting && depositPaid) {
+                                if (isWaiting) {
+                                    const defaultMethod = (state.payments.find(p =>
+                                        String(p.method || "").toLowerCase().includes("sepay"))
+                                        || state.payments[0] || {});
                                     return `
-                                        <button class="button primary" type="button" id="btnQuickAccept" style="width:100%;">
-                                            <i data-lucide="circle-check"></i> Xác nhận đơn
-                                        </button>
-                                        <small class="field-note" style="margin-top:8px;display:block;text-align:center;">
-                                            Đơn sẽ được duyệt tự động với mức cọc mặc định.
-                                        </small>
-                                    `;
-                                }
-                                if (isWaiting && !depositPaid) {
-                                    return `
-                                        <div class="bmodal-info-list">
+                                        <div class="bmodal-info-list" style="margin-bottom:12px;">
                                             <div class="bmodal-info-row">
                                                 <span>Trạng thái hiện tại</span>
                                                 <strong><span class="status-pill ${YCI.statusClass(booking.status)}">${YCI.escapeHtml(YCI.statusLabel(booking.status))}</span></strong>
                                             </div>
                                         </div>
-                                        <p class="muted" style="font-size:13px;margin-top:10px;">
-                                            Khách chưa thanh toán cọc. Chưa thể xác nhận đơn lúc này.
-                                        </p>
+                                        <label class="field" style="margin-bottom:10px;">
+                                            <span class="field-label">Mức cọc</span>
+                                            <select class="select" id="modalDepositType" style="width:100%;">
+                                                ${depositOptions()}
+                                            </select>
+                                        </label>
+                                        <label class="field" style="margin-bottom:10px;">
+                                            <span class="field-label">Phương thức thu cọc</span>
+                                            <select class="select" id="modalPaymentMethod" style="width:100%;">
+                                                ${state.payments.map(p => `
+                                                    <option value="${p.idPaymentsMethod}"
+                                                        ${String(p.idPaymentsMethod) === String(defaultMethod.idPaymentsMethod) ? "selected" : ""}>
+                                                        ${YCI.escapeHtml(p.method || "")}
+                                                    </option>`).join("")}
+                                            </select>
+                                        </label>
+                                        <div id="modalDepositPreview" class="bmodal-info-list" style="margin-bottom:12px;"></div>
+                                        ${depositPaid ? `` : `
+                                            <p class="muted" style="font-size:12px;margin-bottom:10px;">
+                                                Chưa ghi nhận cọc trên hệ thống. Bấm xác nhận khi đã thu cọc tại quầy
+                                                (cash) — hệ thống sẽ ghi nhận khoản cọc kèm đơn.
+                                            </p>
+                                        `}
+                                        <button class="button primary" type="button" id="btnQuickAccept" style="width:100%;">
+                                            <i data-lucide="circle-check"></i> Xác nhận đơn
+                                        </button>
+                                        <small class="field-note" style="margin-top:8px;display:block;text-align:center;">
+                                            Đơn chuyển sang "Đã xác nhận" và ghi nhận tiền cọc theo mức đã chọn.
+                                        </small>
                                     `;
                                 }
                                 return `
@@ -672,6 +691,30 @@
                     rentBtn.style.pointerEvents   = on ? "auto" : "none";
                 });
             }
+
+            // Wire preview mức cọc trong modal xác nhận đơn
+            const depositSelect = document.getElementById("modalDepositType");
+            const depositPreview = document.getElementById("modalDepositPreview");
+            const renderDepositPreview = () => {
+                if (!depositSelect || !depositPreview || !booking) return;
+                const deposit = state.deposits.find((item) =>
+                    String(item.idDepositType) === String(depositSelect.value));
+                const percent = Number(deposit?.percentDeposit || 0);
+                const total = Number(booking.totalAmount || 0);
+                const depositAmount = total * percent / 100;
+                depositPreview.innerHTML = `
+                    <div class="bmodal-info-row">
+                        <span>Cọc sẽ thu (${percent}%)</span>
+                        <strong>${YCI.money(depositAmount)}</strong>
+                    </div>
+                    <div class="bmodal-info-row">
+                        <span>Còn lại sau cọc</span>
+                        <strong>${YCI.money(total - depositAmount)}</strong>
+                    </div>
+                `;
+            };
+            depositSelect?.addEventListener("change", renderDepositPreview);
+            renderDepositPreview();
         }
 
         table.addEventListener("click", (event) => {
@@ -715,8 +758,14 @@
             if (!btn) return;
             btn.disabled = true;
             try {
-                const deposit = state.deposits[0];
-                const payment = state.payments[0];
+                const depositSelect = document.getElementById("modalDepositType");
+                const methodSelect  = document.getElementById("modalPaymentMethod");
+                const deposit = state.deposits.find((item) =>
+                    String(item.idDepositType) === String(depositSelect?.value))
+                    || state.deposits[0];
+                const payment = state.payments.find((item) =>
+                    String(item.idPaymentsMethod) === String(methodSelect?.value))
+                    || state.payments[0];
                 if (!deposit || !payment) {
                     YCI.toast("Cần cấu hình loại cọc và phương thức thanh toán trước.", "error");
                     btn.disabled = false; return;

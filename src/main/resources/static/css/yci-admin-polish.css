@@ -26,6 +26,17 @@
     background: #fafafa;
 }
 
+/* Trang staff không có sidebar → full width */
+.admin-layout.staff-layout {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.staff-content {
+    max-width: 1100px;
+    margin: 0 auto;
+    width: 100%;
+}
+
 .admin-content {
     background:
         radial-gradient(ellipse at 0% 0%, rgba(233, 30, 131, 0.05) 0%, transparent 45%),
@@ -2887,4 +2898,79 @@ body.bmodal-open { overflow: hidden; }
 .ql-snow .ql-picker.ql-color-label .ql-stroke.ql-transparent,
 .ql-snow .ql-picker.ql-background .ql-picker-label::before {
     opacity: .85;
+}
+
+/* -----------------------------------------------------------------
+   ROLE CHIP � pill card d�ng trong modal ch?n role
+   ----------------------------------------------------------------- */
+.role-chip {
+    box-shadow: 0 1px 3px rgba(0,0,0,.04);
+}
+.role-chip:hover {
+    border-color: var(--primary) !important;
+    background: var(--primary-light) !important;
+    box-shadow: 0 2px 8px rgba(233,30,131,.12);
+}
+.role-chip--on {
+    box-shadow: 0 2px 8px rgba(233,30,131,.15);
+}
+
+/* -----------------------------------------------------------------
+   STAFF PAGE LAYOUT
+   ----------------------------------------------------------------- */
+.staff-layout .staff-content {
+    max-width: 1200px;
+    margin: 0 auto;
+    width: 100%;
+}
+
+.staff-steps {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+}
+.staff-steps article {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.staff-steps article i {
+    width: 20px;
+    height: 20px;
+    color: var(--primary);
+}
+.staff-steps article strong {
+    font-size: 14px;
+}
+.staff-steps article span {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.admin-grid.bookings {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 20px;
+    align-items: start;
+}
+
+.staff-inspector {
+    position: sticky;
+    top: 20px;
+    padding: 20px;
+    min-height: 300px;
+}
+
+@media (max-width: 900px) {
+    .staff-steps { grid-template-columns: 1fr 1fr; }
+    .admin-grid.bookings { grid-template-columns: 1fr; }
+    .staff-inspector { position: static; }
+}
+@media (max-width: 600px) {
+    .staff-steps { grid-template-columns: 1fr; }
 }

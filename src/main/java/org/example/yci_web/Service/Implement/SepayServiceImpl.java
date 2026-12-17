@@ -697,10 +697,14 @@ public class SepayServiceImpl implements SepayService {
     }
 
     private void pushToStaff(String title, String msg, String type, String link) {
-        userRepository.findByRole(0).forEach(u ->
-                notificationService.push(u.getIdUser(), title, msg, type, link));
-        userRepository.findByRole(2).forEach(u ->
-                notificationService.push(u.getIdUser(), title, msg, type, link));
+        userRepository.findAll().forEach(u -> {
+            if (u.getRoles() == null) return;
+            boolean isStaffOrAdmin = u.getRoles().stream()
+                    .anyMatch(r -> "ADMIN".equals(r.getRoleName()) || "STAFF".equals(r.getRoleName()));
+            if (isStaffOrAdmin) {
+                notificationService.push(u.getIdUser(), title, msg, type, link);
+            }
+        });
     }
 
     private String maskAccountNo(String no) {

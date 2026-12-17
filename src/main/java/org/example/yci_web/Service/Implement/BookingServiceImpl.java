@@ -93,7 +93,8 @@ public class BookingServiceImpl implements BookingService {
             messageResponse.setStatus(HttpStatus.NOT_FOUND);
             return messageResponse;
         }
-        if (userEntity.getRole() != null && userEntity.getRole() == 0) {
+        if (userEntity.getRoles() != null
+                && userEntity.getRoles().stream().anyMatch(r -> "ADMIN".equals(r.getRoleName()))) {
             messageResponse.setMessage("Tài khoản quản trị chỉ được xem, không thể đặt thuê");
             messageResponse.setStatus(HttpStatus.FORBIDDEN);
             return messageResponse;
@@ -226,7 +227,7 @@ public class BookingServiceImpl implements BookingService {
     }
 
     // ── Helper: map a single BookingEntity → BookingDTO (no document fields) ──
-    private BookingDTO toBookingDTO(BookingEntity bookingEntity) {
+    BookingDTO toBookingDTO(BookingEntity bookingEntity) {
         BookingDTO bookingDTO = new BookingDTO();
         modelMapper.map(bookingEntity, bookingDTO);
         bookingDTO.setStatus(bookingEntity.getStatusEntity() != null
@@ -550,10 +551,14 @@ public class BookingServiceImpl implements BookingService {
 
     // ── Push notification cho toàn bộ admin và nhân viên ──────
     private void pushToStaff(String title, String message, String type, String link) {
-        userRepository.findByRole(0).forEach(u ->
-                notificationService.push(u.getIdUser(), title, message, type, link));
-        userRepository.findByRole(2).forEach(u ->
-                notificationService.push(u.getIdUser(), title, message, type, link));
+        userRepository.findAll().forEach(u -> {
+            if (u.getRoles() == null) return;
+            boolean isStaffOrAdmin = u.getRoles().stream()
+                    .anyMatch(r -> "ADMIN".equals(r.getRoleName()) || "STAFF".equals(r.getRoleName()));
+            if (isStaffOrAdmin) {
+                notificationService.push(u.getIdUser(), title, message, type, link);
+            }
+        });
     }
 
     private StatusEntity findOrCreateStatus(String statusCode) {
@@ -569,7 +574,10 @@ public class BookingServiceImpl implements BookingService {
     private boolean isClosedStatus(StatusEntity statusEntity) {
         String statusCode = statusEntity == null ? "" : statusEntity.getStatusCode();
         String normalized = statusCode == null ? "" : statusCode.trim().toUpperCase();
-        return normalized.contains("CANCEL") || normalized.contains("RETURNED") || normalized.contains("COMPLETED");
+        return normalized.contains("CANCEL")
+                || normalized.contains("RETURNED")
+                || normalized.contains("COMPLETED")
+                || normalized.equals("OVERDUE"); // OVERDUE vẫn lock thiết bị
     }
 
     private boolean isWaitingStatus(String statusCode) {

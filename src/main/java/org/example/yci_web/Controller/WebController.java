@@ -22,8 +22,6 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 public class WebController {
     private static final String SESSION_USER = "currentUser";
-    private static final int ROLE_ADMIN = 0;
-    private static final int ROLE_STAFF = 2;
 
     @Autowired
     UserService userService;
@@ -361,6 +359,28 @@ public class WebController {
         return "pages/admin/refunds";
     }
 
+    @GetMapping("/admin/reviews")
+    public String adminReviews(HttpSession session, RedirectAttributes redirectAttributes, Model model) {
+        if (!hasAdminAccess(session)) {
+            redirectAttributes.addFlashAttribute("error", "Tài khoản hiện tại không có quyền quản trị.");
+            return "redirect:/profile";
+        }
+        model.addAttribute("pageTitle", "Quản lý đánh giá");
+        model.addAttribute("pageName", "admin-reviews");
+        return "pages/admin/reviews";
+    }
+
+    @GetMapping("/admin/roles")
+    public String adminRoles(HttpSession session, RedirectAttributes redirectAttributes, Model model) {
+        if (!hasAdminAccess(session)) {
+            redirectAttributes.addFlashAttribute("error", "Tài khoản hiện tại không có quyền quản trị.");
+            return "redirect:/profile";
+        }
+        model.addAttribute("pageTitle", "Quản lý phân quyền");
+        model.addAttribute("pageName", "admin-roles");
+        return "pages/admin/roles";
+    }
+
     @GetMapping("/admin/combos")
     public String adminCombos(HttpSession session, RedirectAttributes redirectAttributes, Model model) {        if (!hasAdminAccess(session)) {
             redirectAttributes.addFlashAttribute("error", "Tài khoản hiện tại không có quyền quản trị.");
@@ -373,25 +393,23 @@ public class WebController {
 
     private boolean hasStaffAccess(HttpSession session) {
         Object user = session.getAttribute(SESSION_USER);
-        if (!(user instanceof UserDTO userDTO) || userDTO.getRole() == null) {
-            return false;
-        }
+        if (!(user instanceof UserDTO userDTO)) return false;
         return isStaffRole(userDTO);
     }
 
     private boolean hasAdminAccess(HttpSession session) {
         Object user = session.getAttribute(SESSION_USER);
-        if (!(user instanceof UserDTO userDTO) || userDTO.getRole() == null) {
-            return false;
-        }
+        if (!(user instanceof UserDTO userDTO)) return false;
         return isAdminRole(userDTO);
     }
 
     private boolean isAdminRole(UserDTO userDTO) {
-        return userDTO != null && userDTO.getRole() != null && userDTO.getRole() == ROLE_ADMIN;
+        if (userDTO == null) return false;
+        return userDTO.isAdmin();
     }
 
     private boolean isStaffRole(UserDTO userDTO) {
-        return userDTO != null && userDTO.getRole() != null && userDTO.getRole() == ROLE_STAFF;
+        if (userDTO == null) return false;
+        return userDTO.isStaff();
     }
 }

@@ -61,4 +61,7 @@ public class ProductEntity {
 
     @OneToMany(mappedBy = "productEntity", fetch = FetchType.LAZY, cascade = {CascadeType.ALL}, orphanRemoval = true)
     private List<BookingDetailEntity> bookingDetailEntities = new ArrayList<>();
+
+    @OneToMany(mappedBy = "productEntity", fetch = FetchType.LAZY, cascade = {CascadeType.ALL}, orphanRemoval = true)
+    private List<ProductReviewEntity> reviewEntities = new ArrayList<>();
 }

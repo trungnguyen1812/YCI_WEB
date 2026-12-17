@@ -1,4 +1,4 @@
-(function () {
+﻿(function () {
     async function loadPaged(url) {
         let page = 1;
         let totalPage = 1;
@@ -93,6 +93,8 @@
     }
 
     function bootAdminBookings() {
+        const page  = document.body.dataset.page;
+        const isStaff = page === "staff-bookings";
         const state = {
             bookings: [],
             statuses: [],
@@ -341,10 +343,17 @@
                             <button class="icon-button sm" type="button" data-booking-row="${booking.idBooking}" aria-label="Xem chi tiết">
                                 <i data-lucide="eye"></i>
                             </button>
-                            ${(booking.status === "CANCEL_REQUESTED" || booking.status === "CANCELLED")
+                            ${(booking.status === "CANCEL_REQUESTED" || booking.status === "CANCELLED") && !isStaff
                                 ? `<a class="icon-button sm" href="/admin/refunds" title="Xử lý hoàn tiền" aria-label="Xử lý hoàn tiền" style="color:var(--danger);">
                                        <i data-lucide="hand-coins"></i>
                                    </a>`
+                                : ""
+                            }
+                            ${booking.status === "OVERDUE"
+                                ? `<button class="button ghost" type="button" data-overdue-contact="${booking.idBooking}" aria-label="Khách phản hồi"
+                                           style="font-size:11px;font-weight:700;color:#c05000;border-color:#f4a460;padding:4px 10px;min-height:0;gap:4px;">
+                                       <i data-lucide="phone-call" style="width:13px;height:13px;"></i> 
+                                   </button>`
                                 : ""
                             }
                         </div>
@@ -668,8 +677,19 @@
         table.addEventListener("click", (event) => {
             const row = event.target.closest("[data-booking-row]");
             if (!row) return;
+            // Nếu click vào nút Liên hệ OVERDUE thì không mở modal chi tiết
+            if (event.target.closest("[data-overdue-contact]")) return;
             state.selected = state.bookings.find((booking) => Number(booking.idBooking) === Number(row.dataset.bookingRow));
             if (state.selected) renderModal();
+        });
+
+        // Nút Liên hệ OVERDUE
+        table.addEventListener("click", (event) => {
+            const btn = event.target.closest("[data-overdue-contact]");
+            if (!btn) return;
+            const bookingId = Number(btn.dataset.overdueContact);
+            const booking   = state.bookings.find(b => Number(b.idBooking) === bookingId);
+            if (booking) openOverdueModal(booking);
         });
         search?.addEventListener("input", () => {
             state.search = search.value;
@@ -2105,7 +2125,7 @@
     }
 
     function bootCustomers() {
-        const state = { users: [], search: "", role: "" };
+        const state = { users: [], roles: [], search: "", role: "" };
         const table    = YCI.qs("[data-customers-table]");
         const input    = YCI.qs("[data-customer-search]");
         const roleTabs = YCI.qs("[data-account-role-tabs]");
@@ -2145,21 +2165,40 @@
 
         // ── Load all users ──────────────────────────────────────
         async function load() {
-            const users = await loadPaged("/api/user");
+            const [users, rolesRes] = await Promise.all([
+                loadPaged("/api/user"),
+                YCI.apiGet("/api/admin/role").catch(() => ({ data: [] }))
+            ]);
             state.users = users;
+            state.roles = Array.isArray(rolesRes.data) ? rolesRes.data : [];
             render();
         }
 
         // ── Stats tabs ──────────────────────────────────────────
+        // Chỉ dùng user.roles[] — không dùng user.role integer nữa
         function roleCounts() {
             return state.users.reduce((acc, user) => {
-                const role = Number(user.role ?? 1);
+                const roles = userRoles(user);
                 acc.total += 1;
-                if (role === 0) acc.admins += 1;
-                else if (role === 2) acc.staff += 1;
-                else acc.customers += 1;
+                if (roles.includes("ADMIN"))    acc.admins    += 1;
+                if (roles.includes("STAFF"))    acc.staff     += 1;
+                if (roles.includes("CUSTOMER")) acc.customers += 1;
                 return acc;
             }, { total: 0, customers: 0, staff: 0, admins: 0 });
+        }
+
+        /** Lấy mảng tên role chuẩn của user — ưu tiên roles[], fallback integer */
+        function userRoles(user) {
+            if (user.roles && user.roles.length) {
+                // roles có thể là array hoặc object (Set serialized)
+                const arr = Array.isArray(user.roles) ? user.roles : Object.values(user.roles);
+                return arr.map(r => String(r).toUpperCase());
+            }
+            // fallback cột cũ
+            const n = Number(user.role ?? 1);
+            if (n === 0) return ["ADMIN"];
+            if (n === 2) return ["STAFF"];
+            return ["CUSTOMER"];
         }
 
         function renderRoleTabs(counts) {
@@ -2169,13 +2208,13 @@
             YCI.qs("[data-account-admins]")    && (YCI.qs("[data-account-admins]").textContent    = counts.admins);
             if (!roleTabs) return;
             const items = [
-                { value: "", label: "Tất cả",       count: counts.total },
-                { value: "1", label: "Khách hàng",  count: counts.customers },
-                { value: "2", label: "Nhân viên",   count: counts.staff },
-                { value: "0", label: "Quản trị",    count: counts.admins }
+                { value: "",         label: "Tất cả",      count: counts.total },
+                { value: "CUSTOMER", label: "Khách hàng",  count: counts.customers },
+                { value: "STAFF",    label: "Nhân viên",   count: counts.staff },
+                { value: "ADMIN",    label: "Quản trị",    count: counts.admins }
             ];
             roleTabs.innerHTML = items.map(item => `
-                <button class="admin-tab ${String(state.role) === String(item.value) ? "is-active" : ""}"
+                <button class="admin-tab ${state.role === item.value ? "is-active" : ""}"
                         type="button" data-account-role="${item.value}">
                     <span>${item.label}</span>
                     <strong>${item.count}</strong>
@@ -2195,6 +2234,143 @@
             return `<span class="status-pill ${cls}">${roleLabel(r)}</span>`;
         }
 
+        /** Render badges từ mảng tên role chuẩn */
+        function renderRoleBadgesFromSet(rolesArr) {
+            if (!rolesArr || !rolesArr.length) return `<span class="muted">—</span>`;
+            const clsMap   = { ADMIN: "sc-cancelled", STAFF: "sc-accepted", CUSTOMER: "sc-available" };
+            const labelMap = { ADMIN: "Quản trị", STAFF: "Nhân viên", CUSTOMER: "Khách hàng" };
+            return rolesArr.map(rn => {
+                const cls  = clsMap[rn]   || "sc-pending";
+                const disp = labelMap[rn] || rn;
+                return `<span class="status-pill ${cls}">${YCI.escapeHtml(disp)}</span>`;
+            }).join(" ");
+        }
+
+        /** Render radio group cho các role — chọn 1 vai trò duy nhất */
+        function renderRoleCheckboxes(containerId, checkedNames, allRoles) {
+            const container = document.getElementById(containerId);
+            if (!container) return;   // ← guard: element không tồn tại trên trang này
+
+            const ALIAS = {
+                "NHÂN VIÊN": "STAFF", "NHAN VIEN": "STAFF", "EMPLOYEE": "STAFF",
+                "KHÁCH HÀNG": "CUSTOMER", "KHACH HANG": "CUSTOMER", "CLIENT": "CUSTOMER",
+                "QUẢN TRỊ": "ADMIN", "QUAN TRI": "ADMIN", "ADMINISTRATOR": "ADMIN"
+            };
+            const normalize = r => ALIAS[String(r).toUpperCase()] || String(r).toUpperCase();
+            const selected = checkedNames && checkedNames.length ? normalize(checkedNames[0]) : "";
+
+            // Dedupe
+            const CANONICAL = new Set(["ADMIN", "STAFF", "CUSTOMER"]);
+            const seen = new Set();
+            const deduped = [];
+            for (const pass of [true, false]) {
+                for (const role of allRoles) {
+                    const norm = normalize(role.roleName);
+                    const isCanon = CANONICAL.has(norm);
+                    if (pass === isCanon && !seen.has(norm)) {
+                        seen.add(norm);
+                        deduped.push({ ...role, roleName: norm });
+                    }
+                }
+            }
+
+            const dotColor = { ADMIN: "#e91e83", STAFF: "#1c8f65", CUSTOMER: "#2563eb" };
+            const labelMap = { ADMIN: "Quản trị", STAFF: "Nhân viên", CUSTOMER: "Khách hàng" };
+
+            if (!deduped.length) {
+                container.innerHTML = `<span class="muted" style="font-size:13px;">Chưa có role nào.</span>`;
+                return;
+            }
+
+            container.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;padding:4px 0;";
+            container.innerHTML = deduped.map(role => {
+                const on   = role.roleName === selected;
+                const dot  = dotColor[role.roleName] || "#888";
+                const disp = labelMap[role.roleName] || role.roleName;
+                const desc = role.description || role.roleName;
+                return `
+                <label class="role-chip ${on ? "role-chip--on" : ""}"
+                       data-role-chip="${role.roleName}"
+                       style="position:relative;display:flex;align-items:center;gap:8px;
+                              padding:8px 14px 8px 10px;border-radius:10px;min-width:0;cursor:pointer;
+                              user-select:none;transition:border-color .15s,background .15s;
+                              border:2px solid ${on ? "var(--primary)" : "var(--line)"};
+                              background:${on ? "var(--primary-light)" : "#fafafa"};">
+
+                  <input type="radio" name="role_${containerId}"
+                         value="${YCI.escapeHtml(role.roleName)}"
+                         ${on ? "checked" : ""}
+                         style="position:absolute;opacity:0;width:0;height:0;pointer-events:none;">
+
+                  <!-- outer ring -->
+                  <span data-ring
+                        style="flex-shrink:0;width:18px;height:18px;border-radius:50%;
+                               display:flex;align-items:center;justify-content:center;
+                               border:2px solid ${on ? "var(--primary)" : "#ccc"};
+                               background:${on ? "var(--primary)" : "#fff"};
+                               transition:all .15s;">
+                    <!-- inner dot — chỉ hiện khi on -->
+                    <span data-dot
+                          style="width:7px;height:7px;border-radius:50%;background:#fff;
+                                 opacity:${on ? 1 : 0};transition:opacity .15s;"></span>
+                  </span>
+
+                  <span style="display:flex;flex-direction:column;line-height:1.3;min-width:0;">
+                    <span data-label
+                          style="display:flex;align-items:center;gap:5px;
+                                 font-size:12px;font-weight:800;text-transform:uppercase;
+                                 letter-spacing:.04em;transition:color .15s;
+                                 color:${on ? "var(--primary)" : "var(--ink)"};">
+                      <span style="width:6px;height:6px;border-radius:50%;background:${dot};flex-shrink:0;"></span>
+                      ${YCI.escapeHtml(disp)}
+                    </span>
+                    <span style="font-size:11px;font-weight:400;color:var(--muted);
+                                 white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px;">
+                      ${YCI.escapeHtml(desc)}
+                    </span>
+                  </span>
+                </label>`;
+            }).join("");
+
+            // Click handler — dùng data-role-chip attribute, không dùng style selector
+            container.querySelectorAll("[data-role-chip]").forEach(lbl => {
+                lbl.addEventListener("click", () => {
+                    // 1. Reset tất cả về off
+                    container.querySelectorAll("[data-role-chip]").forEach(other => {
+                        other.querySelector("input[type=radio]").checked = false;
+                        other.style.borderColor    = "var(--line)";
+                        other.style.background     = "#fafafa";
+                        other.classList.remove("role-chip--on");
+                        const ring  = other.querySelector("[data-ring]");
+                        const dot   = other.querySelector("[data-dot]");
+                        const label = other.querySelector("[data-label]");
+                        if (ring)  { ring.style.borderColor = "#ccc"; ring.style.background = "#fff"; }
+                        if (dot)   dot.style.opacity   = "0";
+                        if (label) label.style.color   = "var(--ink)";
+                    });
+                    // 2. Bật cái được click
+                    lbl.querySelector("input[type=radio]").checked = true;
+                    lbl.style.borderColor    = "var(--primary)";
+                    lbl.style.background     = "var(--primary-light)";
+                    lbl.classList.add("role-chip--on");
+                    const ring  = lbl.querySelector("[data-ring]");
+                    const dot   = lbl.querySelector("[data-dot]");
+                    const label = lbl.querySelector("[data-label]");
+                    if (ring)  { ring.style.borderColor = "var(--primary)"; ring.style.background = "var(--primary)"; }
+                    if (dot)   dot.style.opacity   = "1";
+                    if (label) label.style.color   = "var(--primary)";
+                });
+            });
+        }
+
+        /** Lấy role đang được chọn (radio — 1 giá trị) */
+        function getCheckedRoles(containerId) {
+            const container = document.getElementById(containerId);
+            if (!container) return [];
+            const radio = container.querySelector("input[type=radio]:checked");
+            return radio ? [radio.value] : [];
+        }
+
         // ── Render table ────────────────────────────────────────
         function render() {
             const counts = roleCounts();
@@ -2203,10 +2379,11 @@
             const allUsers = state.users
                 .filter(user => {
                     const text = YCI.cleanText([user.fullName, user.email, user.phone].join(" ")).toLowerCase();
-                    return (!keyword || text.includes(keyword))
-                        && (state.role === "" || String(Number(user.role ?? 1)) === state.role);
+                    const matchSearch = !keyword || text.includes(keyword);
+                    const matchRole   = !state.role || userRoles(user).includes(state.role);
+                    return matchSearch && matchRole;
                 })
-                .sort((a, b) => Number(b.idUser) - Number(a.idUser)); // mới nhất lên đầu
+                .sort((a, b) => Number(b.idUser) - Number(a.idUser));
             const users = pg.slice(allUsers);
             table.innerHTML = users.map(user => `
                 <tr>
@@ -2218,7 +2395,7 @@
                         <br><span class="muted">${YCI.escapeHtml(user.phone || "")}</span>
                     </td>
                     <td><span class="muted">${YCI.escapeHtml(user.address || "—")}</span></td>
-                    <td>${roleBadge(user.role)}</td>
+                    <td>${renderRoleBadgesFromSet(userRoles(user))}</td>
                     <td><span class="muted">${YCI.formatDate(user.createdAt)}</span></td>
                     <td>
                         <div class="button-row">
@@ -2264,6 +2441,8 @@
                 document.getElementById("editRole").value     = String(user.role ?? 1);
                 document.getElementById("modalEditUserEyebrow").textContent = `#${user.idUser}`;
                 document.getElementById("modalEditUserTitle").textContent   = user.fullName || "Sửa tài khoản";
+                // Render checkboxes với roles hiện tại của user (đã normalize)
+                renderRoleCheckboxes("editRolesCheckboxes", userRoles(user), state.roles);
                 openModal(modalEdit);
                 return;
             }
@@ -2296,6 +2475,7 @@
         // ── Add user submit ──────────────────────────────────────
         document.getElementById("btnOpenAddUser")?.addEventListener("click", () => {
             formAdd.reset();
+            renderRoleCheckboxes("addRolesCheckboxes", ["CUSTOMER"], state.roles);
             openModal(modalAdd);
         });
 
@@ -2304,13 +2484,16 @@
             const btn = document.getElementById("btnSubmitAddUser");
             btn.disabled = true;
             try {
+                const selectedRoles = getCheckedRoles("addRolesCheckboxes");
                 const payload = {
                     fullName: formAdd.elements.fullName.value.trim(),
                     email:    formAdd.elements.email.value.trim(),
                     phone:    formAdd.elements.phone.value.trim(),
                     password: formAdd.elements.password.value,
                     address:  formAdd.elements.address.value.trim(),
-                    role:     Number(formAdd.elements.role.value)
+                    // Gửi cả roles mới lẫn role integer cũ để backward-compat
+                    roles:    selectedRoles.length ? selectedRoles : ["CUSTOMER"],
+                    role:     1
                 };
                 await YCI.apiJson("/api/admin/user", "POST", payload);
                 YCI.toast("Đã tạo tài khoản.", "success");
@@ -2338,12 +2521,12 @@
                     phone:    formEdit.elements.phone.value.trim(),
                     address:  formEdit.elements.address.value.trim()
                 });
-                // Update role separately if changed
-                const newRole = Number(formEdit.elements.role.value);
-                const old = state.users.find(u => Number(u.idUser) === id);
-                if (old && Number(old.role ?? 1) !== newRole) {
-                    await YCI.apiJson("/api/admin/user/role", "PUT", { idUser: id, role: newRole });
-                }
+                // Update roles — dùng checkboxes mới
+                const selectedRoles = getCheckedRoles("editRolesCheckboxes");
+                await YCI.apiJson("/api/admin/user/role", "PUT", {
+                    idUser: id,
+                    roles:  selectedRoles.length ? selectedRoles : ["CUSTOMER"]
+                });
                 YCI.toast("Đã cập nhật tài khoản.", "success");
                 closeModal(modalEdit);
                 await load();
@@ -2631,6 +2814,123 @@
         }
 
         configs.forEach(setup);
+
+        // ── Banned words ─────────────────────────────────────────
+        const bannedList  = document.getElementById("bannedWordList");
+        const bannedForm  = document.getElementById("bannedWordForm");
+        const bannedInput = document.getElementById("bannedWordInput");
+        const testBtn     = document.getElementById("bannedTestBtn");
+        const testInput   = document.getElementById("bannedTestInput");
+        const testResult  = document.getElementById("bannedTestResult");
+
+        async function loadBanned() {
+            if (!bannedList) return;
+            const words = await YCI.apiGet("/api/admin/banned-words").catch(() => []);
+            if (!words?.length) {
+                bannedList.innerHTML = `<p class="muted" style="font-size:13px;padding:8px 0;">Chưa có từ cấm nào.</p>`;
+                return;
+            }
+            bannedList.innerHTML = words.map(w => `
+                <div class="compact-item">
+                    <span style="font-size:13px;font-family:monospace;color:var(--ink);">${YCI.escapeHtml(w.word)}</span>
+                    <button class="icon-button danger" type="button"
+                            data-delete-banned="${w.id}" aria-label="Xóa">
+                        <i data-lucide="x"></i>
+                    </button>
+                </div>`).join("");
+            YCI.iconRefresh();
+        }
+
+        if (bannedForm) {
+            bannedForm.addEventListener("submit", async e => {
+                e.preventDefault();
+                const val = bannedInput.value.trim();
+                if (!val) return;
+                try {
+                    const res = await YCI.apiJson("/api/admin/banned-words", "POST", { word: val });
+                    YCI.toast(res.message || "Đã thêm.", "success");
+                    bannedInput.value = "";
+                    loadBanned();
+                } catch (err) { YCI.toast(err.message || "Thất bại.", "error"); }
+            });
+        }
+
+        if (bannedList) {
+            bannedList.addEventListener("click", async e => {
+                const btn = e.target.closest("[data-delete-banned]");
+                if (!btn) return;
+                btn.disabled = true;
+                try {
+                    await YCI.request(`/api/admin/banned-words/${btn.dataset.deleteBanned}`, { method: "DELETE" });
+                    YCI.toast("Đã xóa từ cấm.", "success");
+                    loadBanned();
+                } catch (err) { YCI.toast(err.message || "Thất bại.", "error"); btn.disabled = false; }
+            });
+        }
+
+        if (testBtn) {
+            testBtn.addEventListener("click", async () => {
+                const text = testInput?.value?.trim();
+                if (!text) return;
+                try {
+                    const res = await YCI.apiJson("/api/admin/banned-words/test", "POST", { text });
+                    testResult.style.display = "block";
+                    if (res.hasProfanity) {
+                        testResult.style.background = "#fff0f0";
+                        testResult.style.border = "1px solid #fca5a5";
+                        testResult.style.color = "#b91c1c";
+                        testResult.innerHTML = `🚫 Phát hiện từ cấm: <strong>"${YCI.escapeHtml(res.matchedWord)}"</strong>
+                            <br><span style="color:var(--muted);">Chuỗi sau chuẩn hóa: <code>${YCI.escapeHtml(res.normalized)}</code></span>`;
+                    } else {
+                        testResult.style.background = "#f0fdf4";
+                        testResult.style.border = "1px solid #86efac";
+                        testResult.style.color = "#166534";
+                        testResult.innerHTML = `✅ Không phát hiện từ cấm.
+                            <br><span style="color:var(--muted);">Chuỗi sau chuẩn hóa: <code>${YCI.escapeHtml(res.normalized)}</code></span>`;
+                    }
+                } catch (err) { YCI.toast(err.message || "Lỗi.", "error"); }
+            });
+        }
+
+        loadBanned();
+
+        // ── Site Setting: Zalo link ──────────────────────────────
+        const siteForm = document.querySelector("[data-site-setting-form]");
+        if (siteForm) {
+            // Load giá trị hiện tại
+            YCI.apiGet("/api/admin/site-setting").then(data => {
+                if (data && data["public_zalo_link"]) {
+                    const inp = siteForm.querySelector("[name='public_zalo_link']");
+                    if (inp) inp.value = data["public_zalo_link"];
+                }
+            }).catch(() => {});
+
+            siteForm.addEventListener("submit", async (e) => {
+                e.preventDefault();
+                const inp = siteForm.querySelector("[name='public_zalo_link']");
+                const val = (inp?.value || "").trim();
+                try {
+                    await YCI.apiJson("/api/admin/site-setting", "PUT", { "public_zalo_link": val });
+                    const saved = document.getElementById("siteSettingSaved");
+                    if (saved) {
+                        saved.style.display = "flex";
+                        saved.style.alignItems = "center";
+                        saved.style.gap = "6px";
+                        YCI.iconRefresh();
+                        setTimeout(() => { saved.style.display = "none"; }, 3000);
+                    }
+                    YCI.toast("Đã lưu cấu hình link Zalo.", "success");
+                    // Cập nhật widget ngay lập tức không cần reload
+                    const widget = document.getElementById("zaloFloatBtn");
+                    if (widget) {
+                        if (val) { widget.href = val; widget.style.display = "flex"; }
+                        else { widget.style.display = "none"; }
+                    }
+                } catch (err) {
+                    YCI.toast(err.message || "Lưu thất bại.", "error");
+                }
+            });
+        }
     }
 
     document.addEventListener("DOMContentLoaded", () => {
@@ -2641,5 +2941,1048 @@
         if (page === "admin-customers") bootCustomers();
         if (page === "admin-finance") bootFinance();
         if (page === "admin-settings") bootSettings();
+        if (page === "admin-roles") bootRoles();
+        if (page === "admin-reviews") bootAdminReviews();
     });
+
+    // ═══════════════════════════════════════════════════════════
+    // bootAdminReviews — Quản lý đánh giá sản phẩm
+    // ═══════════════════════════════════════════════════════════
+    function bootAdminReviews() {
+        const table       = YCI.qs("[data-reviews-table]");
+        const searchInput = YCI.qs("[data-review-search]");
+        const starFilter  = document.getElementById("reviewStarFilter");
+        const pg          = YCI.paginate(document.getElementById("pgReviews"), 20);
+        const deleteModal = document.getElementById("reviewDeleteModal");
+
+        const state = { reviews: [], keyword: "", star: 0 };
+
+        // ── Load ────────────────────────────────────────────────
+        async function load() {
+            const data = await YCI.apiGet(`/api/admin/reviews?keyword=${encodeURIComponent(state.keyword)}&rating=${state.star}`);
+            state.reviews = Array.isArray(data) ? data : (data?.data || []);
+            renderStats();
+            render();
+        }
+
+        // ── Stats ───────────────────────────────────────────────
+        function renderStats() {
+            const all    = state.reviews;
+            const total  = all.length;
+            const avg    = total ? (all.reduce((s, r) => s + r.rating, 0) / total) : 0;
+            const five   = all.filter(r => r.rating === 5).length;
+            const low    = all.filter(r => r.rating <= 2).length;
+            const auto   = all.filter(r => r.autoHidden).length;
+            const q = sel => document.querySelector(sel);
+            q("[data-stat-total]").textContent = total;
+            q("[data-stat-avg]").textContent   = total ? avg.toFixed(1) + " ★" : "—";
+            q("[data-stat-five]").textContent  = five;
+            q("[data-stat-one]").textContent   = low;
+            const autoEl = q("[data-stat-auto]");
+            if (autoEl) autoEl.textContent = auto;
+        }
+
+        // ── Render table ────────────────────────────────────────
+        function render() {
+            const filtered = state.reviews.filter(r => {
+                const kw = state.keyword.toLowerCase();
+                if (kw) {
+                    const hay = [r.reviewerName, r.comment, String(r.idProduct), String(r.idBooking)].join(" ").toLowerCase();
+                    if (!hay.includes(kw)) return false;
+                }
+                if (state.star > 0 && r.rating !== state.star) return false;
+                return true;
+            });
+            const page = pg.slice(filtered);
+
+            function starHtml(n) {
+                return [1,2,3,4,5].map(s =>
+                    `<span style="color:${s<=n?'#f59e0b':'#d1d5db'};font-size:15px;">★</span>`
+                ).join("");
+            }
+
+            table.innerHTML = page.map(r => `
+                <tr${r.hidden ? ' style="opacity:.6;background:#fafafa;"' : ''}>
+                    <td style="color:var(--muted);font-size:12px;">#${r.idReview}</td>
+                    <td>
+                        <a href="/products/${r.idProduct}" target="_blank"
+                           style="font-weight:600;color:var(--teal-dark);font-size:13px;"
+                           title="Xem sản phẩm">
+                            ${YCI.escapeHtml(r.productName || ("SP #" + r.idProduct))}
+                        </a>
+                    </td>
+                    <td>
+                        <span style="font-size:13px;">${YCI.escapeHtml(r.reviewerName || "—")}</span>
+                    </td>
+                    <td>
+                        <div style="display:flex;align-items:center;gap:4px;">
+                            ${starHtml(r.rating)}
+                            <span style="font-size:12px;color:var(--muted);margin-left:2px;">${r.rating}/5</span>
+                        </div>
+                    </td>
+                    <td style="max-width:260px;">
+                        ${r.hidden
+                            ? `<span style="font-size:12px;color:var(--muted);font-style:italic;display:flex;align-items:center;gap:5px;">
+                                   <i data-lucide="eye-off" style="width:13px;height:13px;flex-shrink:0;"></i>
+                                   Đang ẩn${r.autoHidden ? ' <span style="margin-left:4px;padding:1px 6px;border-radius:8px;background:#fef3c7;color:#b45309;font-size:10px;font-weight:700;font-style:normal;">TỰ ĐỘNG</span>' : ''}
+                               </span>`
+                            : `<span style="font-size:13px;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
+                                   ${r.comment ? YCI.escapeHtml(r.comment) : '<span style="color:var(--muted);font-style:italic;">Không có nhận xét</span>'}
+                               </span>`
+                        }
+                    </td>
+                    <td>
+                        <a href="/admin/bookings" style="font-size:12px;color:var(--muted);">#${r.idBooking}</a>
+                    </td>
+                    <td style="font-size:12px;color:var(--muted);white-space:nowrap;">${YCI.formatDate(r.createdAt)}</td>
+                    <td>
+                        <div class="button-row">
+                            <button class="icon-button sm${r.hidden ? ' danger' : ''}" type="button"
+                                    data-toggle-review="${r.idReview}"
+                                    title="${r.hidden ? 'Hiện lại nhận xét' : 'Ẩn nhận xét'}"
+                                    aria-label="${r.hidden ? 'Hiện lại' : 'Ẩn'}">
+                                <i data-lucide="${r.hidden ? 'eye' : 'eye-off'}"></i>
+                            </button>
+                            <button class="icon-button danger sm" type="button"
+                                    data-delete-review="${r.idReview}"
+                                    data-review-info="${YCI.escapeHtml(JSON.stringify({name: r.reviewerName, product: r.productName || ('SP #'+r.idProduct), rating: r.rating, comment: r.comment || ''}).slice(0,200))}"
+                                    aria-label="Xóa đánh giá">
+                                <i data-lucide="trash-2"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>`).join("") ||
+                `<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--muted);">Không có đánh giá nào.</td></tr>`;
+
+            pg.render(filtered.length);
+            YCI.iconRefresh();
+        }
+
+        // ── Delete modal ────────────────────────────────────────
+        let pendingDeleteId = null;
+
+        function openDeleteModal(idReview, info) {
+            pendingDeleteId = idReview;
+            let parsed = {};
+            try { parsed = JSON.parse(info); } catch (_) {}
+            function starHtml(n) {
+                return [1,2,3,4,5].map(s =>
+                    `<span style="color:${s<=n?'#f59e0b':'#d1d5db'};font-size:14px;">★</span>`
+                ).join("");
+            }
+            document.getElementById("reviewDeletePreview").innerHTML = `
+                <div style="font-size:13px;display:grid;gap:6px;">
+                    <div style="display:flex;justify-content:space-between;">
+                        <span style="color:var(--muted);">Khách hàng</span>
+                        <strong>${YCI.escapeHtml(parsed.name || "—")}</strong>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;">
+                        <span style="color:var(--muted);">Sản phẩm</span>
+                        <strong>${YCI.escapeHtml(parsed.product || "—")}</strong>
+                    </div>
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <span style="color:var(--muted);">Xếp hạng</span>
+                        <span>${starHtml(parsed.rating || 0)}</span>
+                    </div>
+                    ${parsed.comment ? `<div style="margin-top:4px;padding:8px 10px;background:#fff;border-radius:8px;border:1px solid var(--line);font-style:italic;color:var(--ink);">"${YCI.escapeHtml(parsed.comment)}"</div>` : ""}
+                </div>`;
+            deleteModal.hidden = false;
+            document.body.classList.add("bmodal-open");
+            requestAnimationFrame(() => deleteModal.classList.add("is-open"));
+            YCI.iconRefresh();
+        }
+
+        function closeDeleteModal() {
+            deleteModal.classList.remove("is-open");
+            deleteModal.addEventListener("transitionend", () => {
+                deleteModal.hidden = true;
+                document.body.classList.remove("bmodal-open");
+                pendingDeleteId = null;
+            }, { once: true });
+        }
+
+        document.getElementById("reviewDeleteClose")?.addEventListener("click", closeDeleteModal);
+        document.getElementById("reviewDeleteCancel")?.addEventListener("click", closeDeleteModal);
+        deleteModal?.addEventListener("click", e => { if (e.target === deleteModal) closeDeleteModal(); });
+
+        document.getElementById("reviewDeleteConfirm")?.addEventListener("click", async () => {
+            if (!pendingDeleteId) return;
+            const btn = document.getElementById("reviewDeleteConfirm");
+            btn.disabled = true;
+            try {
+                await YCI.request(`/api/admin/reviews/${pendingDeleteId}`, { method: "DELETE" });
+                YCI.toast("Đã xóa đánh giá.", "success");
+                closeDeleteModal();
+                await load();
+            } catch (err) {
+                YCI.toast(err.message || "Xóa thất bại.", "error");
+                btn.disabled = false;
+            }
+        });
+
+        // ── Event delegation ────────────────────────────────────
+        table.addEventListener("click", async e => {
+            // Toggle ẩn/hiện comment
+            const toggleBtn = e.target.closest("[data-toggle-review]");
+            if (toggleBtn) {
+                toggleBtn.disabled = true;
+                try {
+                    const id  = Number(toggleBtn.dataset.toggleReview);
+                    const res = await YCI.apiJson(`/api/admin/reviews/${id}/toggle-hidden`, "PATCH", {});
+                    const review = state.reviews.find(r => r.idReview === id);
+                    if (review) review.hidden = !review.hidden;
+                    render();
+                    YCI.toast(res?.message || "Đã cập nhật.", "success");
+                } catch (err) {
+                    YCI.toast(err.message || "Thất bại.", "error");
+                    toggleBtn.disabled = false;
+                }
+                return;
+            }
+
+            // Xóa
+            const btn = e.target.closest("[data-delete-review]");
+            if (!btn) return;
+            openDeleteModal(Number(btn.dataset.deleteReview), btn.dataset.reviewInfo || "{}");
+        });
+
+        searchInput?.addEventListener("input", () => {
+            state.keyword = searchInput.value;
+            pg.reset(); render();
+        });
+
+        starFilter?.addEventListener("click", e => {
+            const btn = e.target.closest("[data-star-filter]");
+            if (!btn) return;
+            state.star = Number(btn.dataset.starFilter);
+            starFilter.querySelectorAll("[data-star-filter]").forEach(b =>
+                b.classList.toggle("is-active", b === btn));
+            pg.reset(); render();
+        });
+
+        YCI.qs("[data-refresh-reviews]")?.addEventListener("click", () =>
+            load().catch(err => YCI.toast(err.message, "error")));
+
+        document.getElementById("pgReviews")?.addEventListener("pg:change", () => render());
+
+        load().catch(err => YCI.toast(err.message, "error"));
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // bootRoles — Quản lý bảng role
+    // ═══════════════════════════════════════════════════════════
+    function bootRoles() {
+        const DEFAULT_ROLES = new Set(["ADMIN", "STAFF", "CUSTOMER"]);
+        let roles = [];
+        let pendingDeleteId = null;
+
+        // ── Modal helpers ──────────────────────────────────────
+        const modalAdd    = document.getElementById("modalAddRole");
+        const modalEdit   = document.getElementById("modalEditRole");
+        const modalDelete = document.getElementById("modalDeleteRole");
+        const formAdd     = document.getElementById("formAddRole");
+        const formEdit    = document.getElementById("formEditRole");
+
+        function openModal(el) {
+            el.hidden = false;
+            document.body.classList.add("bmodal-open");
+            requestAnimationFrame(() => el.classList.add("is-open"));
+        }
+        function closeModal(el) {
+            el.classList.remove("is-open");
+            el.addEventListener("transitionend", () => {
+                el.hidden = true;
+                if (![modalAdd, modalEdit, modalDelete].some(m => m && !m.hidden)) {
+                    document.body.classList.remove("bmodal-open");
+                }
+            }, { once: true });
+        }
+
+        [modalAdd, modalEdit, modalDelete].forEach(m => {
+            m?.addEventListener("click", e => { if (e.target === m) closeModal(m); });
+        });
+        document.addEventListener("keydown", e => {
+            if (e.key !== "Escape") return;
+            if (modalAdd    && !modalAdd.hidden)    closeModal(modalAdd);
+            if (modalEdit   && !modalEdit.hidden)   closeModal(modalEdit);
+            if (modalDelete && !modalDelete.hidden) closeModal(modalDelete);
+        });
+        document.querySelectorAll("[data-close-add-role]").forEach(b    => b.addEventListener("click", () => closeModal(modalAdd)));
+        document.querySelectorAll("[data-close-edit-role]").forEach(b   => b.addEventListener("click", () => closeModal(modalEdit)));
+        document.querySelectorAll("[data-close-delete-role]").forEach(b => b.addEventListener("click", () => closeModal(modalDelete)));
+
+        // ── Load & render ──────────────────────────────────────
+        async function load() {
+            try {
+                const res = await YCI.apiGet("/api/admin/role");
+                roles = Array.isArray(res.data) ? res.data : (Array.isArray(res) ? res : []);
+                render();
+            } catch (err) {
+                YCI.toast(err.message || "Không tải được danh sách role.", "error");
+            }
+        }
+
+        function roleBadge(roleName) {
+            const map = {
+                "ADMIN":    "sc-cancelled",
+                "STAFF":    "sc-accepted",
+                "CUSTOMER": "sc-available"
+            };
+            const cls = map[roleName] || "sc-pending";
+            return `<span class="status-pill ${cls}">${YCI.escapeHtml(roleName)}</span>`;
+        }
+
+        function render() {
+            // KPI
+            const customCount = roles.filter(r => !DEFAULT_ROLES.has(r.roleName)).length;
+            const totalEl  = document.querySelector("[data-role-total]");
+            const customEl = document.querySelector("[data-role-custom]");
+            if (totalEl)  totalEl.textContent  = roles.length;
+            if (customEl) customEl.textContent = customCount;
+
+            // Table
+            const tbody = document.getElementById("rolesTableBody");
+            if (!tbody) return;
+            if (!roles.length) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--muted);">Chưa có role nào.</td></tr>`;
+                YCI.iconRefresh();
+                return;
+            }
+            tbody.innerHTML = roles.map((role, idx) => {
+                const isDefault = DEFAULT_ROLES.has(role.roleName);
+                return `
+                <tr>
+                    <td><span class="muted">${idx + 1}</span></td>
+                    <td>
+                        ${roleBadge(role.roleName)}
+                        ${isDefault ? `<span style="font-size:11px;color:var(--muted);margin-left:6px;font-weight:600;">mặc định</span>` : ""}
+                    </td>
+                    <td>
+                        <span class="${role.description ? "" : "muted"}">${YCI.escapeHtml(role.description || "—")}</span>
+                    </td>
+                    <td style="text-align:center;">
+                        <strong style="color:${role.userCount > 0 ? "var(--teal-dark)" : "var(--muted)"};">
+                            ${role.userCount}
+                        </strong>
+                    </td>
+                    <td>
+                        <div class="button-row">
+                            <button class="icon-button sm" type="button"
+                                    data-edit-role="${role.idRole}"
+                                    aria-label="Sửa role">
+                                <i data-lucide="pencil"></i>
+                            </button>
+                            <button class="icon-button sm danger" type="button"
+                                    data-delete-role="${role.idRole}"
+                                    data-role-name="${YCI.escapeHtml(role.roleName)}"
+                                    ${role.userCount > 0 ? "disabled title=\"Không thể xóa — đang có người dùng\"" : ""}
+                                    aria-label="Xóa role">
+                                <i data-lucide="trash-2"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join("");
+            YCI.iconRefresh();
+        }
+
+        // ── Table click delegation ─────────────────────────────
+        document.getElementById("rolesTableBody")?.addEventListener("click", e => {
+            const editBtn = e.target.closest("[data-edit-role]");
+            const delBtn  = e.target.closest("[data-delete-role]");
+
+            if (editBtn) {
+                const id   = Number(editBtn.dataset.editRole);
+                const role = roles.find(r => Number(r.idRole) === id);
+                if (!role) return;
+                document.getElementById("editRoleId").value   = role.idRole;
+                document.getElementById("editRoleName").value = role.roleName;
+                document.getElementById("editRoleDesc").value = role.description || "";
+                document.getElementById("modalEditRoleTitle").textContent = `Sửa: ${role.roleName}`;
+                openModal(modalEdit);
+            }
+
+            if (delBtn && !delBtn.disabled) {
+                pendingDeleteId = Number(delBtn.dataset.deleteRole);
+                document.getElementById("deleteRoleName").textContent = delBtn.dataset.roleName || "";
+                openModal(modalDelete);
+            }
+        });
+
+        // ── Add role ───────────────────────────────────────────
+        document.getElementById("btnOpenAddRole")?.addEventListener("click", () => {
+            formAdd.reset();
+            openModal(modalAdd);
+        });
+
+        // Auto uppercase tên role khi gõ
+        document.getElementById("addRoleName")?.addEventListener("input", function () {
+            const pos = this.selectionStart;
+            this.value = this.value.toUpperCase();
+            this.setSelectionRange(pos, pos);
+        });
+        document.getElementById("editRoleName")?.addEventListener("input", function () {
+            const pos = this.selectionStart;
+            this.value = this.value.toUpperCase();
+            this.setSelectionRange(pos, pos);
+        });
+
+        formAdd?.addEventListener("submit", async e => {
+            e.preventDefault();
+            const btn = document.getElementById("btnSubmitAddRole");
+            btn.disabled = true;
+            try {
+                await YCI.apiJson("/api/admin/role", "POST", {
+                    roleName:    document.getElementById("addRoleName").value.trim().toUpperCase(),
+                    description: document.getElementById("addRoleDesc").value.trim()
+                });
+                YCI.toast("Đã tạo role.", "success");
+                closeModal(modalAdd);
+                await load();
+            } catch (err) {
+                YCI.toast(err.message || "Tạo role thất bại.", "error");
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        // ── Edit role ──────────────────────────────────────────
+        formEdit?.addEventListener("submit", async e => {
+            e.preventDefault();
+            const btn = document.getElementById("btnSubmitEditRole");
+            const id  = Number(document.getElementById("editRoleId").value);
+            btn.disabled = true;
+            try {
+                await YCI.apiJson(`/api/admin/role/id=${id}`, "PUT", {
+                    roleName:    document.getElementById("editRoleName").value.trim().toUpperCase(),
+                    description: document.getElementById("editRoleDesc").value.trim()
+                });
+                YCI.toast("Đã cập nhật role.", "success");
+                closeModal(modalEdit);
+                await load();
+            } catch (err) {
+                YCI.toast(err.message || "Cập nhật thất bại.", "error");
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        // ── Delete role ────────────────────────────────────────
+        document.getElementById("btnConfirmDeleteRole")?.addEventListener("click", async () => {
+            if (!pendingDeleteId) return;
+            const btn = document.getElementById("btnConfirmDeleteRole");
+            btn.disabled = true;
+            try {
+                await YCI.request(`/api/admin/role/id=${pendingDeleteId}`, { method: "DELETE" });
+                YCI.toast("Đã xóa role.", "success");
+                closeModal(modalDelete);
+                pendingDeleteId = null;
+                await load();
+            } catch (err) {
+                YCI.toast(err.message || "Xóa thất bại.", "error");
+            } finally {
+                btn.disabled = false;
+            }
+        });
+
+        load();
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    // openOverdueModal — Modal lien he / xu ly don OVERDUE
+    // ═══════════════════════════════════════════════════════════
+    function openOverdueModal(booking) {
+        const MODAL_ID = "overdueContactModal";
+        document.getElementById(MODAL_ID)?.remove();
+
+        const customer   = booking.userBookingDTO || {};
+        const code       = booking.bookingCode || ("#" + booking.idBooking);
+        const devices    = (booking.bookingDetailDTOS || [])
+            .map(d => YCI.escapeHtml(d.productBookingDTO?.nameProduct || "?")).join(", ") || "—";
+        const payments   = booking.paymentBookingDTOS || [];
+        const depositPaid = payments.filter(p => (p.paymentStatus || "").toUpperCase() === "PAID")
+            .reduce((s, p) => s + Number(p.price || 0), 0);
+        const phone = customer.phone || "";
+
+        const RESULTS = [
+            { value: "ON_THE_WAY",       label: "Khách đang trên đường đến", icon: "navigation" },
+            { value: "LATE_PICKUP",      label: "Khách xin nhận muộn",       icon: "clock" },
+            { value: "UNREACHABLE",      label: "Không liên lạc được",       icon: "phone-off" },
+            { value: "CUSTOMER_REFUSED", label: "Khách từ chối thuê",        icon: "x-circle" },
+            { value: "OTHER",            label: "Lý do khác",                icon: "message-circle" }
+        ];
+
+        const html = `
+        <style id="${MODAL_ID}-css">
+        #${MODAL_ID} .od-overlay-inner { width: 100%; max-width: 600px; }
+
+        #${MODAL_ID} .od-card {
+            background: #fff;
+            border-radius: 18px;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, .28), 0 4px 12px rgba(15, 23, 42, .12);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            max-height: 92vh;
+        }
+
+        /* Header */
+        #${MODAL_ID} .od-header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 20px 22px 16px;
+            background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+            border-bottom: 1px solid #fed7aa;
+        }
+        #${MODAL_ID} .od-eyebrow {
+            margin: 0 0 4px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            color: #c2410c;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        #${MODAL_ID} .od-eyebrow::before {
+            content: "";
+            width: 6px; height: 6px;
+            border-radius: 50%;
+            background: #ea580c;
+            box-shadow: 0 0 0 3px rgba(234, 88, 12, .25);
+            animation: od-pulse 1.6s ease-in-out infinite;
+        }
+        @keyframes od-pulse {
+            0%, 100% { box-shadow: 0 0 0 3px rgba(234, 88, 12, .25); }
+            50%      { box-shadow: 0 0 0 6px rgba(234, 88, 12, .08); }
+        }
+        #${MODAL_ID} .od-title {
+            margin: 0;
+            font-size: 19px;
+            font-weight: 800;
+            color: #1f2937;
+            line-height: 1.3;
+        }
+        #${MODAL_ID} .od-title .od-code {
+            color: #c2410c;
+            font-weight: 900;
+        }
+        #${MODAL_ID} .od-close {
+            flex: 0 0 auto;
+            width: 36px; height: 36px;
+            border-radius: 10px;
+            border: 1px solid #fed7aa;
+            background: #fff;
+            color: #9a3412;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background .15s, transform .15s, border-color .15s;
+        }
+        #${MODAL_ID} .od-close:hover {
+            background: #fff7ed;
+            border-color: #fdba74;
+        }
+
+        /* Body */
+        #${MODAL_ID} .od-body {
+            padding: 18px 22px 22px;
+            display: grid;
+            gap: 16px;
+            overflow-y: auto;
+            background: #fff;
+        }
+
+        /* Section title */
+        #${MODAL_ID} .od-label {
+            font-size: 11.5px;
+            font-weight: 800;
+            letter-spacing: .08em;
+            text-transform: uppercase;
+            color: #475569;
+            margin: 0 0 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        #${MODAL_ID} .od-label .od-req { color: #dc2626; }
+
+        /* Booking info */
+        #${MODAL_ID} .od-info {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 14px 16px;
+            display: grid;
+            gap: 8px;
+            font-size: 13px;
+        }
+        #${MODAL_ID} .od-info-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+        }
+        #${MODAL_ID} .od-info-row > span {
+            color: #64748b;
+            font-weight: 500;
+            flex: 0 0 auto;
+        }
+        #${MODAL_ID} .od-info-row > strong {
+            color: #1e293b;
+            font-weight: 700;
+            text-align: right;
+            word-break: break-word;
+        }
+        #${MODAL_ID} .od-info-row .od-deposit { color: #0d9488; }
+        #${MODAL_ID} .od-info-row .od-total   { color: #c2410c; }
+
+        /* Customer card */
+        #${MODAL_ID} .od-customer {
+            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+            border: 1px solid #7dd3fc;
+            border-radius: 12px;
+            padding: 14px 16px;
+        }
+        #${MODAL_ID} .od-customer-name {
+            font-size: 14.5px;
+            font-weight: 700;
+            color: #0c4a6e;
+            margin-bottom: 2px;
+        }
+        #${MODAL_ID} .od-customer-email {
+            font-size: 12.5px;
+            color: #0284c7;
+            margin-bottom: 10px;
+            word-break: break-all;
+        }
+        #${MODAL_ID} .od-contact-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        #${MODAL_ID} .od-btn-phone {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 9px;
+            background: #0284c7;
+            color: #fff;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+            border: none;
+            cursor: pointer;
+            transition: background .15s, transform .15s;
+        }
+        #${MODAL_ID} .od-btn-phone:hover {
+            background: #0369a1;
+            transform: translateY(-1px);
+        }
+        #${MODAL_ID} .od-btn-copy {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 9px;
+            background: #fff;
+            color: #0369a1;
+            border: 1.5px solid #7dd3fc;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background .15s, border-color .15s;
+        }
+        #${MODAL_ID} .od-btn-copy:hover {
+            background: #e0f2fe;
+            border-color: #38bdf8;
+        }
+
+        /* Radio group */
+        #${MODAL_ID} .od-radio-group {
+            display: grid;
+            gap: 8px;
+        }
+        #${MODAL_ID} .od-radio-item {
+            position: relative;
+            display: flex !important;
+            flex-direction: row !important;
+            align-items: center !important;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: 11px;
+            border: 1.5px solid #e2e8f0;
+            background: #fff;
+            cursor: pointer;
+            font-size: 13.5px;
+            font-weight: 500;
+            line-height: 1.35;
+            color: #1e293b;
+            transition: border-color .15s, background .15s, box-shadow .15s;
+            user-select: none;
+        }
+        #${MODAL_ID} .od-radio-item:hover {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+        }
+        #${MODAL_ID} .od-radio-item input[type="radio"] {
+            appearance: none !important;
+            -webkit-appearance: none !important;
+            flex: 0 0 18px !important;
+            width: 18px !important;
+            height: 18px !important;
+            min-width: 18px !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: 2px solid #cbd5e1;
+            border-radius: 50%;
+            background: #fff;
+            cursor: pointer;
+            position: relative;
+            transition: border-color .15s, box-shadow .15s;
+        }
+        #${MODAL_ID} .od-radio-item input[type="radio"]::after {
+            content: "";
+            position: absolute;
+            inset: 3px;
+            border-radius: 50%;
+            background: #ea580c;
+            transform: scale(0);
+            transition: transform .18s cubic-bezier(.34,1.56,.64,1);
+        }
+        #${MODAL_ID} .od-radio-item input[type="radio"]:checked {
+            border-color: #ea580c;
+            box-shadow: 0 0 0 3px rgba(234, 88, 12, .15);
+        }
+        #${MODAL_ID} .od-radio-item input[type="radio"]:checked::after {
+            transform: scale(1);
+        }
+        #${MODAL_ID} .od-radio-item:has(input[type="radio"]:checked) {
+            border-color: #ea580c;
+            background: #fff7ed;
+            box-shadow: 0 2px 8px rgba(234, 88, 12, .10);
+        }
+        #${MODAL_ID} .od-radio-item .od-radio-text {
+            flex: 1 1 auto;
+        }
+        #${MODAL_ID} .od-radio-item .od-radio-icon {
+            flex: 0 0 auto;
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: #f1f5f9;
+            color: #64748b;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background .15s, color .15s;
+        }
+        #${MODAL_ID} .od-radio-item .od-radio-icon svg {
+            width: 15px; height: 15px;
+        }
+        #${MODAL_ID} .od-radio-item:has(input[type="radio"]:checked) .od-radio-icon {
+            background: #fed7aa;
+            color: #c2410c;
+        }
+
+        /* New time box */
+        #${MODAL_ID} .od-newtime {
+            background: #fefce8;
+            border: 1px solid #fde047;
+            border-radius: 11px;
+            padding: 12px 14px;
+        }
+        #${MODAL_ID} .od-input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 9px;
+            font-size: 14px;
+            font-family: inherit;
+            background: #fff;
+            color: #1e293b;
+            outline: none;
+            transition: border-color .15s, box-shadow .15s;
+            box-sizing: border-box;
+        }
+        #${MODAL_ID} .od-input:focus {
+            border-color: #ea580c;
+            box-shadow: 0 0 0 3px rgba(234, 88, 12, .12);
+        }
+        #${MODAL_ID} .od-conflict {
+            font-size: 12px;
+            color: #dc2626;
+            margin: 6px 0 0;
+            font-weight: 600;
+            display: none;
+        }
+
+        /* Footer actions */
+        #${MODAL_ID} .od-footer {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            padding-top: 4px;
+        }
+        #${MODAL_ID} .od-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 11px 16px;
+            border-radius: 11px;
+            font-size: 13.5px;
+            font-weight: 700;
+            cursor: pointer;
+            border: 1.5px solid transparent;
+            transition: background .15s, border-color .15s, transform .15s, box-shadow .15s;
+        }
+        #${MODAL_ID} .od-btn:disabled {
+            opacity: .55;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+        #${MODAL_ID} .od-btn-wait {
+            background: #f0fdfa;
+            color: #0d9488;
+            border-color: #5eead4;
+        }
+        #${MODAL_ID} .od-btn-wait:hover:not(:disabled) {
+            background: #ccfbf1;
+            border-color: #2dd4bf;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(13, 148, 136, .18);
+        }
+        #${MODAL_ID} .od-btn-cancel {
+            background: #fef2f2;
+            color: #dc2626;
+            border-color: #fca5a5;
+        }
+        #${MODAL_ID} .od-btn-cancel:hover:not(:disabled) {
+            background: #fee2e2;
+            border-color: #f87171;
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(220, 38, 38, .18);
+        }
+        </style>
+
+        <div class="pmodal-overlay is-open" id="${MODAL_ID}" aria-modal="true" role="dialog"
+            style="position:fixed;inset:0;background:rgba(15,23,42,.55);backdrop-filter:blur(3px);
+                    display:flex;align-items:center;justify-content:center;padding:16px;z-index:9999;
+                    visibility:visible;opacity:1;pointer-events:auto;">
+        <div class="od-overlay-inner">
+            <div class="od-card">
+
+            <!-- Header -->
+            <div class="od-header">
+                <div>
+                <p class="od-eyebrow">Quá hạn nhận máy</p>
+                <h2 class="od-title">Xử lý đơn <span class="od-code">${YCI.escapeHtml(code)}</span></h2>
+                </div>
+                <button class="od-close" type="button" id="overdueModalClose" aria-label="Đóng">
+                <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <!-- Body -->
+            <div class="od-body">
+
+                <!-- Thông tin booking -->
+                <div class="od-info">
+                <div class="od-info-row">
+                    <span>Thiết bị</span>
+                    <strong>${devices}</strong>
+                </div>
+                <div class="od-info-row">
+                    <span>Ngày nhận</span>
+                    <strong>${YCI.formatDate(booking.timeStart)}</strong>
+                </div>
+                <div class="od-info-row">
+                    <span>Ngày trả</span>
+                    <strong>${YCI.formatDate(booking.timeEnd)}</strong>
+                </div>
+                <div class="od-info-row">
+                    <span>Tổng đơn</span>
+                    <strong class="od-total">${YCI.money(booking.totalAmount)}</strong>
+                </div>
+                <div class="od-info-row">
+                    <span>Đã cọc</span>
+                    <strong class="od-deposit">${YCI.money(depositPaid)}</strong>
+                </div>
+                </div>
+
+                <!-- Khách hàng -->
+                <div class="od-customer">
+                <div class="od-customer-name">${YCI.escapeHtml(customer.fullName || "—")}</div>
+                ${customer.email ? `<div class="od-customer-email">${YCI.escapeHtml(customer.email)}</div>` : ""}
+                <div class="od-contact-actions">
+                    ${phone ? `<a href="tel:${YCI.escapeHtml(phone)}" class="od-btn-phone">
+                                <i data-lucide="phone" style="width:14px;height:14px;"></i>
+                                ${YCI.escapeHtml(phone)}
+                            </a>` : ""}
+                    ${phone ? `<button class="od-btn-copy" type="button" id="overdueCopyPhone"
+                                    data-phone="${YCI.escapeHtml(phone)}">
+                                <i data-lucide="copy" style="width:14px;height:14px;"></i> Sao chép
+                            </button>` : ""}
+                </div>
+                </div>
+
+                <!-- Kết quả liên hệ -->
+                <div>
+                <div class="od-label">Kết quả liên hệ <span class="od-req">*</span></div>
+                <div class="od-radio-group" id="overdueResultGroup">
+                    ${RESULTS.map(r => `
+                    <label class="od-radio-item">
+                    <input type="radio" name="overdueResult" value="${r.value}">
+                    <span class="od-radio-text">${r.label}</span>
+                    <span class="od-radio-icon"><i data-lucide="${r.icon}"></i></span>
+                    </label>`).join("")}
+                </div>
+                </div>
+
+                <!-- Giờ nhận mới -->
+                <div class="od-newtime" id="overdueNewTimeBox" style="display:none;">
+                <div class="od-label" style="margin-bottom:6px;">Giờ nhận mới</div>
+                <input type="datetime-local" id="overdueNewTime" class="od-input">
+                <p id="overdueConflictMsg" class="od-conflict"></p>
+                </div>
+
+                <!-- Ghi chú -->
+                <div>
+                <div class="od-label">Ghi chú</div>
+                <textarea id="overdueNote" rows="2" class="od-input"
+                            placeholder="VD: Khách nói sẽ đến lúc 10:00..."
+                            style="resize:vertical;"></textarea>
+                </div>
+
+                <!-- Hành động -->
+                <div class="od-footer">
+                <button class="od-btn od-btn-wait" type="button" id="overdueWaitBtn">
+                    <i data-lucide="clock" style="width:15px;height:15px;"></i> Chờ khách
+                </button>
+                <button class="od-btn od-btn-cancel" type="button" id="overdueCancelBtn">
+                    <i data-lucide="x-circle" style="width:15px;height:15px;"></i> Huỷ lịch
+                </button>
+                </div>
+
+            </div>
+            </div>
+        </div>
+        </div>`;
+
+        document.body.insertAdjacentHTML("beforeend", html);
+        YCI.iconRefresh();
+
+        const escHandler = (e) => {
+            if (e.key === "Escape") closeModal();
+        };
+        function closeModal() {
+            document.removeEventListener("keydown", escHandler);
+            document.getElementById(MODAL_ID)?.remove();
+            document.getElementById(`${MODAL_ID}-css`)?.remove();
+        }
+
+        document.getElementById("overdueModalClose").addEventListener("click", closeModal);
+        document.getElementById(MODAL_ID).addEventListener("click", e => {
+            if (e.target === document.getElementById(MODAL_ID)) closeModal();
+        });
+        document.addEventListener("keydown", escHandler);
+
+        // Sao chép SĐT
+        document.getElementById("overdueCopyPhone")?.addEventListener("click", function () {
+            const p = this.dataset.phone;
+            if (p) navigator.clipboard?.writeText(p).then(() =>
+                YCI.toast("Đã sao chép số điện thoại", "success")
+            );
+        });
+
+        // Hiện/ẩn ô giờ mới
+        document.querySelectorAll("input[name=overdueResult]").forEach(radio => {
+            radio.addEventListener("change", () => {
+                const box = document.getElementById("overdueNewTimeBox");
+                const msg = document.getElementById("overdueConflictMsg");
+                if (radio.value === "LATE_PICKUP") {
+                    box.style.display = "block";
+                } else {
+                    box.style.display = "none";
+                    msg.style.display = "none";
+                }
+            });
+        });
+
+        // Kiểm tra xung đột giờ mới
+        let conflictTimer = null;
+        document.getElementById("overdueNewTime")?.addEventListener("input", function () {
+            clearTimeout(conflictTimer);
+            const val = this.value;
+            if (!val) return;
+            conflictTimer = setTimeout(async () => {
+                try {
+                    const isoTime = new Date(val).toISOString();
+                    const res = await YCI.apiGet(
+                        `/api/admin/overdue/${booking.idBooking}/check-conflict?newPickupTime=${encodeURIComponent(isoTime)}`
+                    );
+                    const msgEl = document.getElementById("overdueConflictMsg");
+                    if (res && (res.status === "CONFLICT" || res.status === 409)) {
+                        msgEl.textContent = res.message || "Có xung đột lịch!";
+                        msgEl.style.display = "block";
+                    } else {
+                        msgEl.style.display = "none";
+                    }
+                } catch (_) {}
+            }, 600);
+        });
+
+        async function submitContact(action) {
+            const resultRadio = document.querySelector("input[name=overdueResult]:checked");
+            if (!resultRadio) {
+                YCI.toast("Vui lòng chọn kết quả liên hệ.", "error");
+                return;
+            }
+
+            const conflictMsg = document.getElementById("overdueConflictMsg");
+            if (action === "WAIT" && conflictMsg?.style.display !== "none"
+                && resultRadio.value === "LATE_PICKUP") {
+                YCI.toast("Có xung đột lịch. Vui lòng chọn giờ khác.", "error");
+                return;
+            }
+
+            if (action === "CANCEL") {
+                if (!confirm("Xác nhận HUỶ đơn " + code + "? Lịch thiết bị sẽ được giải phóng.")) return;
+            }
+
+            const newTimeVal = document.getElementById("overdueNewTime")?.value;
+            const payload = {
+                bookingId:     booking.idBooking,
+                contactResult: resultRadio.value,
+                note:          (document.getElementById("overdueNote")?.value || "").trim(),
+                actionTaken:   action,
+                handledBy:     window.YCI_SESSION?.user?.idUser || null,
+                newPickupTime: (action === "WAIT" && resultRadio.value === "LATE_PICKUP" && newTimeVal)
+                    ? new Date(newTimeVal).toISOString() : null
+            };
+
+            const btn = document.getElementById(action === "WAIT" ? "overdueWaitBtn" : "overdueCancelBtn");
+            if (btn) btn.disabled = true;
+
+            try {
+                const res = await YCI.apiJson("/api/admin/overdue/contact", "POST", payload);
+                YCI.toast(res.message || "Đã xử lý.", "success");
+                closeModal();
+                document.querySelector("[data-refresh-admin-bookings]")?.click();
+            } catch (err) {
+                YCI.toast(err.message || "Lỗi xử lý.", "error");
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        document.getElementById("overdueWaitBtn")?.addEventListener("click", () => submitContact("WAIT"));
+        document.getElementById("overdueCancelBtn")?.addEventListener("click", () => submitContact("CANCEL"));
+    }
+
 })();

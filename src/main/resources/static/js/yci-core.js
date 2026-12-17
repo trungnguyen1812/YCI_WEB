@@ -239,6 +239,7 @@
             "CANCEL_REQUESTED":   "sc-waiting",
             "REFUND_PENDING":     "sc-notyetrec",
             "REFUNDED":           "sc-completed",
+            "OVERDUE":            "sc-overdue",
         };
         return map[normalized] || "sc-default";
     }
@@ -264,7 +265,8 @@
             "PENDING_DEPOSIT": "Chờ thanh toán cọc",
             "CANCEL_REQUESTED": "Đang yêu cầu hủy",
             "REFUND_PENDING": "Chờ hoàn tiền",
-            "REFUNDED": "Đã hoàn tiền"
+            "REFUNDED": "Đã hoàn tiền",
+            "OVERDUE": "⚠️ Quá hạn nhận"
         };
         return labels[normalized] || status || "Chưa rõ";
     }
@@ -437,6 +439,12 @@
                         <strong>${lowestPrice ? money(lowestPrice) : "Liên hệ"}</strong>
                     </div>
                     <div class="price-list">${priceHtml}</div>
+                    ${product.avgRating > 0 ? `
+                    <div style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);margin:4px 0 2px;">
+                        <span style="color:#f59e0b;font-size:14px;">${"★".repeat(Math.round(product.avgRating))}${"☆".repeat(5-Math.round(product.avgRating))}</span>
+                        <strong style="color:var(--ink);">${Number(product.avgRating).toFixed(1)}</strong>
+                        <span>(${product.totalReviews || 0} đánh giá)</span>
+                    </div>` : ""}
                     <div class="deposit-line">
                         <span>Cọc tham khảo</span>
                         <strong>${money(product.depositPrice)}</strong>
@@ -582,6 +590,7 @@
 
         function render(totalItems) {
             build(totalItems);
+            if (!container) return;   // ← trang không có pg bar thì bỏ qua
             // Render phần controls
             const from  = Math.min((current - 1) * pageSize + 1, totalItems);
             const to    = Math.min(current * pageSize, totalItems);
@@ -638,11 +647,176 @@
         return { slice, render, reset, getPage };
     }
 
+    // ── Header live search ────────────────────────────────────
+    function bootHeaderSearch() {
+        const wrap    = document.getElementById("headerSearch");
+        if (!wrap) return;
+        const toggle  = document.getElementById("headerSearchToggle");
+        const box     = document.getElementById("headerSearchBox");
+        const input   = document.getElementById("headerSearchInput");
+        const clear   = document.getElementById("headerSearchClear");
+        const drop    = document.getElementById("headerSearchDropdown");
+
+        let allProducts = [];
+        let allCombos   = [];
+        let debounce    = null;
+        let isOpen      = false;
+
+        // Mở / đóng search box
+        function openSearch() {
+            isOpen = true;
+            box.hidden = false;
+            toggle.style.display = "none";
+            setTimeout(() => input.focus(), 50);
+            // Lazy load data lần đầu
+            if (!allProducts.length) {
+                Promise.all([
+                    apiGet("/api/product/all").then(r => unwrapList(r)).catch(() => []),
+                    apiGet("/api/combo").then(r => unwrapList(r)).catch(() => [])
+                ]).then(([products, combos]) => {
+                    allProducts = products;
+                    allCombos   = combos.filter(c => c.active);
+                });
+            }
+        }
+
+        function closeSearch() {
+            isOpen = false;
+            box.hidden = true;
+            drop.hidden = true;
+            toggle.style.display = "";
+            input.value = "";
+            clear.hidden = true;
+        }
+
+        toggle.addEventListener("click", () => isOpen ? closeSearch() : openSearch());
+
+        // Đóng khi click ngoài
+        document.addEventListener("click", e => {
+            if (isOpen && !wrap.contains(e.target)) closeSearch();
+        });
+
+        // Phím Escape
+        document.addEventListener("keydown", e => {
+            if (e.key === "Escape" && isOpen) closeSearch();
+        });
+
+        // Clear button
+        clear.addEventListener("click", () => {
+            input.value = "";
+            clear.hidden = true;
+            drop.hidden = true;
+            input.focus();
+        });
+
+        // Live search
+        input.addEventListener("input", () => {
+            const kw = input.value.trim();
+            clear.hidden = !kw;
+            clearTimeout(debounce);
+            if (!kw) { drop.hidden = true; return; }
+            debounce = setTimeout(() => renderResults(kw), 180);
+        });
+
+        function highlight(text, kw) {
+            const safe = escapeHtml(text);
+            if (!kw) return safe;
+            const re = new RegExp("(" + kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + ")", "gi");
+            return safe.replace(re, "<mark style='background:#fce7f3;color:#be185d;border-radius:2px;'>$1</mark>");
+        }
+
+        function renderResults(kw) {
+            const kwLow = cleanText(kw).toLowerCase();
+
+            // Lọc products
+            const products = allProducts.filter(p => {
+                const hay = cleanText([p.nameProduct, p.brand, p.categoryName, p.serialNumber].join(" ")).toLowerCase();
+                return hay.includes(kwLow);
+            }).slice(0, 5);
+
+            // Lọc combos
+            const combos = allCombos.filter(c => {
+                const hay = cleanText([c.nameCombo, c.description].join(" ")).toLowerCase();
+                return hay.includes(kwLow);
+            }).slice(0, 3);
+
+            if (!products.length && !combos.length) {
+                drop.hidden = false;
+                drop.innerHTML = `<div class="hsd-empty">
+                    <i data-lucide="search-x" style="width:20px;height:20px;margin-bottom:6px;"></i><br>
+                    Không tìm thấy kết quả cho "<strong>${escapeHtml(kw)}</strong>"
+                </div>`;
+                iconRefresh();
+                return;
+            }
+
+            let html = "";
+
+            if (products.length) {
+                html += `<div class="hsd-section-label">Thiết bị</div>`;
+                html += products.map(p => {
+                    const img = allProductImages(p)[0];
+                    const hasImg = hasProductImage(p);
+                    const price = minPrice(p);
+                    return `<a class="hsd-item" href="/products/${p.idProduct}">
+                        ${hasImg
+                            ? `<img class="hsd-item-img" src="${img}" alt="${escapeHtml(p.nameProduct)}" ${imageFallbackAttribute()}>`
+                            : `<div class="hsd-item-img is-ph"><i data-lucide="camera" style="width:16px;height:16px;"></i></div>`
+                        }
+                        <div class="hsd-item-body">
+                            <div class="hsd-item-name">${highlight(p.nameProduct, kw)}</div>
+                            <div class="hsd-item-meta">${escapeHtml(p.brand || p.categoryName || "YCI Camera")}${price ? " · " + money(price) : ""}</div>
+                        </div>
+                        <span class="hsd-item-pill">
+                            <span class="status-pill ${statusClass(p.status)}" style="font-size:10px;">${escapeHtml(statusLabel(p.status))}</span>
+                        </span>
+                    </a>`;
+                }).join("");
+            }
+
+            if (combos.length) {
+                html += `<div class="hsd-section-label" style="margin-top:4px;">Combo</div>`;
+                html += combos.map(c => {
+                    const img = c.imageDTOS?.[0]?.imageBase64;
+                    const src = img ? (img.startsWith("data:") ? img : "data:image/jpeg;base64," + img) : null;
+                    return `<a class="hsd-item" href="/combos/${c.idCombo}">
+                        ${src
+                            ? `<img class="hsd-item-img" src="${src}" alt="${escapeHtml(c.nameCombo)}">`
+                            : `<div class="hsd-item-img is-ph"><i data-lucide="package" style="width:16px;height:16px;"></i></div>`
+                        }
+                        <div class="hsd-item-body">
+                            <div class="hsd-item-name">${highlight(c.nameCombo, kw)}</div>
+                            <div class="hsd-item-meta">${c.discountPrice ? money(c.discountPrice) + "/ngày" : "Xem chi tiết"}</div>
+                        </div>
+                    </a>`;
+                }).join("");
+            }
+
+            // Footer link "Xem tất cả"
+            html += `<div class="hsd-footer">
+                <a href="/products?q=${encodeURIComponent(kw)}">Xem tất cả kết quả cho "${escapeHtml(kw)}" →</a>
+            </div>`;
+
+            drop.hidden = false;
+            drop.innerHTML = html;
+            iconRefresh();
+        }
+
+        // Enter → chuyển sang trang catalog
+        input.addEventListener("keydown", e => {
+            if (e.key === "Enter") {
+                const kw = input.value.trim();
+                if (kw) window.location.href = `/products?q=${encodeURIComponent(kw)}`;
+            }
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         loadCart();
         updateCartCount();
         iconRefresh();
-        moneyInput(); // bind tất cả input tiền trên trang
+        moneyInput();
+        bootHeaderSearch();
     });
 
     window.YCI = {

@@ -56,4 +56,7 @@ public class BookingEntity {
 
     @OneToMany(mappedBy = "bookingEntity", fetch = FetchType.LAZY, cascade = {CascadeType.ALL}, orphanRemoval = true)
     private List<PaymentBookingEntity> paymentBookingEntities = new ArrayList<>();
+
+    @OneToMany(mappedBy = "bookingEntity", fetch = FetchType.LAZY, cascade = {CascadeType.ALL}, orphanRemoval = true)
+    private List<ProductReviewEntity> reviewEntities = new ArrayList<>();
 }

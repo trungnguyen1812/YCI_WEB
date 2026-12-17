@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body th:attr="data-page=${pageName}">
+<header th:replace="~{fragments/layout :: siteHeader}"></header>
+<section th:replace="~{fragments/layout :: flash}"></section>
+
+<main class="admin-layout">
+    <aside th:replace="~{fragments/layout :: adminSidebar}"></aside>
+    <section class="admin-content">
+
+        <div class="admin-heading">
+            <div>
+                <p class="eyebrow">Hệ thống phân quyền</p>
+                <h1>Quản lý Role</h1>
+                <p>Tạo, chỉnh sửa và xóa các role. Gán role cho người dùng tại trang <a th:href="@{/admin/customers}" style="color:var(--primary);">Tài khoản</a>.</p>
+            </div>
+            <button class="button primary" type="button" id="btnOpenAddRole" style="flex-shrink:0;margin-top:6px;">
+                <i data-lucide="shield-plus"></i> Thêm role
+            </button>
+        </div>
+
+        <!-- KPI -->
+        <section class="metric-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+            <article class="metric-card">
+                <span>Tổng số role</span>
+                <strong data-role-total>—</strong>
+                <small><i data-lucide="shield" style="width:12px;height:12px;margin-right:4px;"></i>Tất cả role trong hệ thống</small>
+            </article>
+            <article class="metric-card">
+                <span>Role mặc định</span>
+                <strong data-role-default>3</strong>
+                <small><i data-lucide="lock" style="width:12px;height:12px;margin-right:4px;"></i>ADMIN · STAFF · CUSTOMER</small>
+            </article>
+            <article class="metric-card">
+                <span>Role tùy chỉnh</span>
+                <strong data-role-custom>—</strong>
+                <small><i data-lucide="plus-circle" style="width:12px;height:12px;margin-right:4px;"></i>Role do quản trị viên tạo</small>
+            </article>
+        </section>
+
+        <!-- Bảng danh sách role -->
+        <section class="surface table-wrap" style="padding:0;overflow:hidden;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width:60px;">#</th>
+                        <th>Tên role</th>
+                        <th>Mô tả</th>
+                        <th style="width:120px;text-align:center;">Số người dùng</th>
+                        <th style="width:100px;"></th>
+                    </tr>
+                </thead>
+                <tbody id="rolesTableBody">
+                    <tr>
+                        <td colspan="5" style="text-align:center;padding:40px;color:var(--muted);">Đang tải...</td>
+                    </tr>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- Hướng dẫn gán role -->
+        <section class="surface" style="margin-top:20px;padding:20px 24px;">
+            <div style="display:flex;align-items:flex-start;gap:14px;">
+                <i data-lucide="info" style="width:20px;height:20px;color:var(--primary);flex-shrink:0;margin-top:2px;"></i>
+                <div>
+                    <strong style="font-size:14px;">Cách gán role cho người dùng</strong>
+                    <p style="margin:6px 0 0;font-size:13px;color:var(--muted);">
+                        Vào trang <a th:href="@{/admin/customers}" style="color:var(--primary);font-weight:600;">Tài khoản</a>,
+                        nhấn nút <strong>Sửa</strong> trên dòng người dùng → chọn các role muốn gán → Lưu.
+                        Mỗi người dùng có thể có nhiều role cùng lúc.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+    </section>
+</main>
+
+<!-- ═══════════════════════════════════════════════════════
+     MODAL: THÊM ROLE
+     ═══════════════════════════════════════════════════════ -->
+<div class="pmodal-overlay" id="modalAddRole" hidden aria-modal="true" role="dialog" aria-labelledby="modalAddRoleTitle">
+    <div class="pmodal-box" style="max-width:460px;">
+        <div class="pmodal-header">
+            <div>
+                <p class="eyebrow">Role mới</p>
+                <h2 id="modalAddRoleTitle">Thêm role</h2>
+            </div>
+            <button class="bmodal-close" type="button" data-close-add-role aria-label="Đóng">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+        <div class="pmodal-body">
+            <form id="formAddRole" autocomplete="off">
+                <div class="pform-grid" style="grid-template-columns:1fr;">
+                    <div class="pform-field">
+                        <label>Tên role <span class="required-mark">*</span></label>
+                        <input name="roleName" id="addRoleName" type="text"
+                               placeholder="VD: MANAGER, REVIEWER..."
+                               style="text-transform:uppercase;"
+                               required>
+                        <small class="field-note">Viết HOA, không dấu, không khoảng trắng. VD: WAREHOUSE_STAFF</small>
+                    </div>
+                    <div class="pform-field">
+                        <label>Mô tả</label>
+                        <input name="description" id="addRoleDesc" type="text"
+                               placeholder="Mô tả ngắn về role này...">
+                    </div>
+                </div>
+                <div class="pmodal-footer" style="margin-top:20px;padding:16px 0 0;border-top:1px solid var(--line);">
+                    <button class="button ghost" type="button" data-close-add-role>Hủy</button>
+                    <button class="button primary" type="submit" id="btnSubmitAddRole">
+                        <i data-lucide="shield-plus"></i> Tạo role
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     MODAL: SỬA ROLE
+     ═══════════════════════════════════════════════════════ -->
+<div class="pmodal-overlay" id="modalEditRole" hidden aria-modal="true" role="dialog" aria-labelledby="modalEditRoleTitle">
+    <div class="pmodal-box" style="max-width:460px;">
+        <div class="pmodal-header">
+            <div>
+                <p class="eyebrow">Chỉnh sửa</p>
+                <h2 id="modalEditRoleTitle">Sửa role</h2>
+            </div>
+            <button class="bmodal-close" type="button" data-close-edit-role aria-label="Đóng">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+        <div class="pmodal-body">
+            <form id="formEditRole" autocomplete="off">
+                <input type="hidden" id="editRoleId">
+                <div class="pform-grid" style="grid-template-columns:1fr;">
+                    <div class="pform-field">
+                        <label>Tên role <span class="required-mark">*</span></label>
+                        <input name="roleName" id="editRoleName" type="text"
+                               style="text-transform:uppercase;"
+                               required>
+                    </div>
+                    <div class="pform-field">
+                        <label>Mô tả</label>
+                        <input name="description" id="editRoleDesc" type="text">
+                    </div>
+                </div>
+                <div class="pmodal-footer" style="margin-top:20px;padding:16px 0 0;border-top:1px solid var(--line);">
+                    <button class="button ghost" type="button" data-close-edit-role>Hủy</button>
+                    <button class="button primary" type="submit" id="btnSubmitEditRole">
+                        <i data-lucide="save"></i> Lưu thay đổi
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════════════
+     MODAL: XÁC NHẬN XÓA
+     ═══════════════════════════════════════════════════════ -->
+<div class="pmodal-overlay" id="modalDeleteRole" hidden aria-modal="true" role="dialog">
+    <div class="pmodal-box" style="max-width:420px;">
+        <div class="pmodal-header">
+            <div>
+                <p class="eyebrow" style="color:var(--danger);">Thao tác nguy hiểm</p>
+                <h2>Xóa role?</h2>
+            </div>
+            <button class="bmodal-close" type="button" data-close-delete-role aria-label="Đóng">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+        <div class="pmodal-body">
+            <p>Bạn sắp xóa role <strong id="deleteRoleName" style="color:var(--danger);"></strong>.</p>
+            <p style="font-size:13px;color:var(--muted);">
+                Role chỉ có thể xóa khi không có người dùng nào đang được gán.
+            </p>
+            <div class="pmodal-footer" style="margin-top:20px;padding:16px 0 0;border-top:1px solid var(--line);">
+                <button class="button ghost" type="button" data-close-delete-role>Hủy</button>
+                <button class="button primary" type="button" id="btnConfirmDeleteRole"
+                        style="background:var(--danger);border-color:var(--danger);box-shadow:none;">
+                    <i data-lucide="trash-2"></i> Xác nhận xóa
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{fragments/layout :: scripts}"></div>
+</body>
+</html>

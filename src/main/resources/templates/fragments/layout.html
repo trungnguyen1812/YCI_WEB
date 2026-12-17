@@ -59,17 +59,31 @@
 
         <a th:href="@{/pricing}" th:classappend="${pageName == 'pricing'} ? 'is-active' : ''">Bảng giá</a>
         <a th:href="@{/regulations}" th:classappend="${pageName == 'regulations'} ? 'is-active' : ''">Quy định</a>
-        <a th:if="${currentUser == null or currentUser.role == null or currentUser.role != 0}" th:href="@{/booking}" th:classappend="${pageName == 'booking'} ? 'is-active' : ''">Đặt thuê</a>
-        <a th:if="${currentUser != null and (currentUser.role == null or currentUser.role != 0)}" th:href="@{/orders}" th:classappend="${pageName == 'orders'} ? 'is-active' : ''">Đơn của tôi</a>
-        <a th:if="${currentUser != null and currentUser.role != null and currentUser.role == 2}" th:href="@{/staff}" th:classappend="${#strings.startsWith(pageName, 'staff')} ? 'is-active' : ''">Nhân viên</a>
-        <a th:if="${currentUser != null and currentUser.role != null and currentUser.role == 0}" th:href="@{/admin}" th:classappend="${#strings.startsWith(pageName, 'admin') || #strings.startsWith(pageName, 'staff')} ? 'is-active' : ''">Quản trị</a>
+        <a th:if="${currentUser == null or !currentUser.admin}" th:href="@{/booking}" th:classappend="${pageName == 'booking'} ? 'is-active' : ''">Đặt thuê</a>
+        <a th:if="${currentUser != null and !currentUser.admin}" th:href="@{/orders}" th:classappend="${pageName == 'orders'} ? 'is-active' : ''">Đơn của tôi</a>
+        <a th:if="${currentUser != null and currentUser.staff and !currentUser.admin}" th:href="@{/staff}" th:classappend="${#strings.startsWith(pageName, 'staff')} ? 'is-active' : ''">Nhân viên</a>
+        <a th:if="${currentUser != null and currentUser.admin}" th:href="@{/admin}" th:classappend="${#strings.startsWith(pageName, 'admin') || #strings.startsWith(pageName, 'staff')} ? 'is-active' : ''">Quản trị</a>
     </nav>
     <div class="header-actions">
+        <!-- Search box -->
+        <div class="header-search" id="headerSearch">
+            <button class="header-search-toggle" type="button" id="headerSearchToggle" aria-label="Tìm kiếm">
+                <i data-lucide="search"></i>
+            </button>
+            <div class="header-search-box" id="headerSearchBox" hidden>
+                <i data-lucide="search" class="header-search-icon"></i>
+                <input type="search" id="headerSearchInput" placeholder="Tìm thiết bị, combo..." autocomplete="off" maxlength="80">
+                <button class="header-search-clear" type="button" id="headerSearchClear" hidden aria-label="Xóa">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+            <div class="header-search-dropdown" id="headerSearchDropdown" hidden></div>
+        </div>
         <!-- Hamburger chỉ hiện trên mobile -->
         <button class="hamburger-btn" id="hamburgerBtn" aria-label="Mở menu" type="button">
             <i data-lucide="menu"></i>
         </button>
-        <a th:if="${currentUser == null or currentUser.role == null or currentUser.role != 0}" class="icon-button cart-link" th:href="@{/booking}" aria-label="Giỏ đặt thuê">
+        <a th:if="${currentUser == null or !currentUser.admin}" class="icon-button cart-link" th:href="@{/booking}" aria-label="Giỏ đặt thuê">
             <i data-lucide="shopping-bag"></i>
             <span class="cart-count" data-cart-count>0</span>
         </a>
@@ -109,30 +123,38 @@
 </header>
 
 <aside class="admin-sidebar" th:fragment="adminSidebar">
-    <a th:if="${currentUser != null and currentUser.role != null and currentUser.role == 0}" class="admin-link" th:classappend="${pageName == 'admin-dashboard'} ? 'is-active' : ''" th:href="@{/admin}">
+    <a th:if="${currentUser != null and currentUser.admin}" class="admin-link" th:classappend="${pageName == 'admin-dashboard'} ? 'is-active' : ''" th:href="@{/admin}">
         <i data-lucide="layout-dashboard"></i><span>Tổng quan</span>
     </a>
     <a class="admin-link" th:classappend="${pageName == 'staff-bookings' || pageName == 'admin-bookings'} ? 'is-active' : ''"
-       th:href="${currentUser != null and currentUser.role != null and currentUser.role == 0} ? @{/admin/bookings} : @{/staff}">
+       th:href="${currentUser != null and currentUser.admin} ? @{/admin/bookings} : @{/staff}">
         <i data-lucide="clipboard-list"></i><span>Đơn thuê</span>
     </a>
-    <a th:if="${currentUser != null and currentUser.role != null and currentUser.role == 0}" class="admin-link" th:classappend="${pageName == 'admin-products'} ? 'is-active' : ''" th:href="@{/admin/products}">
+    <a th:if="${currentUser != null and currentUser.admin}" class="admin-link" th:classappend="${pageName == 'admin-products'} ? 'is-active' : ''" th:href="@{/admin/products}">
         <i data-lucide="camera"></i><span>Thiết bị</span>
     </a>
-    <a th:if="${currentUser != null and currentUser.role != null and currentUser.role == 0}" class="admin-link" th:classappend="${pageName == 'admin-combos'} ? 'is-active' : ''" th:href="@{/admin/combos}">
+    <a th:if="${currentUser != null and currentUser.admin}" class="admin-link" th:classappend="${pageName == 'admin-combos'} ? 'is-active' : ''" th:href="@{/admin/combos}">
         <i data-lucide="package"></i><span>Combo</span>
     </a>
-    <a th:if="${currentUser != null and currentUser.role != null and currentUser.role == 0}" class="admin-link" th:classappend="${pageName == 'admin-customers'} ? 'is-active' : ''" th:href="@{/admin/customers}">
-        <i data-lucide="users"></i><span>Khách hàng</span>
+    <a th:if="${currentUser != null and currentUser.admin}" class="admin-link" th:classappend="${pageName == 'admin-customers'} ? 'is-active' : ''" th:href="@{/admin/customers}">
+        <i data-lucide="users"></i><span>Tài khoản</span>
     </a>
-    <a th:if="${currentUser != null and currentUser.role != null and currentUser.role == 0}" class="admin-link" th:classappend="${pageName == 'admin-finance'} ? 'is-active' : ''" th:href="@{/admin/finance}">
+    <a th:if="${currentUser != null and currentUser.admin}" class="admin-link" th:classappend="${pageName == 'admin-roles'} ? 'is-active' : ''" th:href="@{/admin/roles}">
+        <i data-lucide="shield-check"></i><span>Phân quyền</span>
+    </a>
+    <a th:if="${currentUser != null and currentUser.admin}" class="admin-link" th:classappend="${pageName == 'admin-finance'} ? 'is-active' : ''" th:href="@{/admin/finance}">
         <i data-lucide="wallet-cards"></i><span>Doanh thu</span>
     </a>
-    <a th:if="${currentUser != null and currentUser.role != null and currentUser.role == 0}" class="admin-link" th:classappend="${pageName == 'admin-settings'} ? 'is-active' : ''" th:href="@{/admin/settings}">
+    <a th:if="${currentUser != null and currentUser.admin}" class="admin-link" th:classappend="${pageName == 'admin-refunds'} ? 'is-active' : ''" th:href="@{/admin/refunds}">
+        <i data-lucide="rotate-ccw"></i><span>Hủy &amp; Hoàn tiền</span>
+    </a>
+    <a th:if="${currentUser != null and currentUser.admin}" class="admin-link" th:classappend="${pageName == 'admin-reviews'} ? 'is-active' : ''" th:href="@{/admin/reviews}">
+        <i data-lucide="star"></i><span>Đánh giá</span>
+    </a>
+    <a th:if="${currentUser != null and currentUser.admin}" class="admin-link" th:classappend="${pageName == 'admin-settings'} ? 'is-active' : ''" th:href="@{/admin/settings}">
         <i data-lucide="sliders-horizontal"></i><span>Cấu hình</span>
     </a>
-    <a th:if="${currentUser != null and currentUser.role != null and currentUser.role == 0}" class="admin-link" th:classappend="${pageName == 'admin-refunds'} ? 'is-active' : ''" th:href="@{/admin/refunds}">
-        <i data-lucide="rotate-ccw"></i><span>Hủy &amp; Hoàn tiền</span>
+</aside>
     </a>
 </aside>
 
@@ -269,6 +291,52 @@
     <script th:src="@{/js/yci-dashboard-charts.js}"></script>
     <script th:src="@{/js/yci-notifications.js}"></script>
     <script th:src="@{/js/yci-admin-refunds.js}"></script>
+
+    <!-- ═══════════════════════════════════════════════════════════
+         Zalo Float Button — link động từ site-setting
+         ═══════════════════════════════════════════════════════════ -->
+    <a id="zaloFloatBtn"
+       href="#"
+       target="_blank"
+       rel="noopener noreferrer"
+       aria-label="Liên hệ qua Zalo"
+       title="Chat Zalo với shop"
+       style="display:none;position:fixed;bottom:28px;right:28px;z-index:9000;
+              width:56px;height:56px;border-radius:50%;background:#0068ff;
+              align-items:center;justify-content:center;
+              box-shadow:0 4px 20px rgba(0,104,255,.5);
+              transition:transform .2s,box-shadow .2s;text-decoration:none;">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="32" height="32" aria-hidden="true">
+            <circle cx="24" cy="24" r="24" fill="#0068ff"/>
+            <text x="24" y="31" text-anchor="middle"
+                  font-family="Arial,sans-serif" font-size="17" font-weight="800" fill="#fff">Zalo</text>
+        </svg>
+    </a>
+    <script>
+    (function () {
+        function initZaloBtn(link) {
+            const btn = document.getElementById("zaloFloatBtn");
+            if (!btn) return;
+            btn.href = link;
+            btn.style.display = "flex";
+            btn.addEventListener("mouseenter", () => {
+                btn.style.transform = "scale(1.12)";
+                btn.style.boxShadow = "0 6px 28px rgba(0,104,255,.65)";
+            });
+            btn.addEventListener("mouseleave", () => {
+                btn.style.transform = "scale(1)";
+                btn.style.boxShadow = "0 4px 20px rgba(0,104,255,.5)";
+            });
+        }
+        fetch("/api/site-setting")
+            .then(function(r) { return r.ok ? r.json() : Promise.reject(); })
+            .then(function(data) {
+                var link = data["public_zalo_link"];
+                if (link) initZaloBtn(link);
+            })
+            .catch(function() {});
+    })();
+    </script>
 </div>
-</body>
-</html>
+
+

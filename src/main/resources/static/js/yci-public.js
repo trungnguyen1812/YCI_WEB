@@ -248,6 +248,72 @@
                 } else {
                     YCI.qs("[data-add-current-product]").addEventListener("click", () => YCI.addToCart(product.idProduct));
                 }
+
+                // ── Hiển thị đánh giá ───────────────────────────────
+                const reviewSection = YCI.qs("[data-product-reviews]");
+                if (reviewSection) {
+                    YCI.apiGet(`/api/product/${product.idProduct}/reviews`)
+                        .then(res => {
+                            const data     = res?.data || res || {};
+                            const reviews  = data.reviews || [];
+                            const avg      = Number(data.avgRating || 0);
+                            const total    = Number(data.totalReviews || 0);
+                            function stars(n) {
+                                return [1,2,3,4,5].map(s =>
+                                    `<span style="color:${s <= Math.round(n) ? '#f59e0b' : '#d1d5db'};font-size:16px;">★</span>`
+                                ).join("");
+                            }
+                            if (!reviews.length) {
+                                reviewSection.innerHTML = `
+                                    <div style="padding:24px 0;text-align:center;">
+                                        <p style="color:var(--muted);font-size:14px;"><i data-lucide="message-square-off" style="width:16px;height:16px;vertical-align:-3px;"></i> Chưa có đánh giá nào.</p>
+                                    </div>`;
+                                YCI.iconRefresh();
+                                return;
+                            }
+                            reviewSection.innerHTML = `
+                                <div style="display:flex;align-items:center;gap:14px;padding:16px 0 20px;border-bottom:1px solid var(--line);margin-bottom:16px;">
+                                    <div style="text-align:center;">
+                                        <div style="font-size:40px;font-weight:800;color:var(--ink);line-height:1;">${avg.toFixed(1)}</div>
+                                        <div style="margin:4px 0 2px;">${stars(avg)}</div>
+                                        <div style="font-size:12px;color:var(--muted);">${total} đánh giá</div>
+                                    </div>
+                                    <div style="flex:1;display:grid;gap:4px;">
+                                        ${[5,4,3,2,1].map(s => {
+                                            const cnt = reviews.filter(r => r.rating === s).length;
+                                            const pct = total ? Math.round(cnt / total * 100) : 0;
+                                            return `<div style="display:flex;align-items:center;gap:8px;font-size:12px;">
+                                                <span style="width:12px;text-align:right;color:var(--muted);">${s}</span>
+                                                <span style="color:#f59e0b;font-size:11px;">★</span>
+                                                <div style="flex:1;height:6px;background:#f1f5f9;border-radius:3px;overflow:hidden;">
+                                                    <div style="height:100%;width:${pct}%;background:#f59e0b;border-radius:3px;"></div>
+                                                </div>
+                                                <span style="width:28px;color:var(--muted);">${cnt}</span>
+                                            </div>`;
+                                        }).join("")}
+                                    </div>
+                                </div>
+                                <div style="display:grid;gap:14px;">
+                                    ${reviews.map(r => `
+                                    <div style="padding:14px;background:var(--surface-2);border-radius:12px;">
+                                        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
+                                            <div>
+                                                <strong style="font-size:13px;">${YCI.escapeHtml(r.reviewerName)}</strong>
+                                                <div style="margin-top:2px;">${[1,2,3,4,5].map(s => `<span style="color:${s<=r.rating?'#f59e0b':'#d1d5db'};font-size:14px;">★</span>`).join("")}</div>
+                                            </div>
+                                            <span style="font-size:11px;color:var(--muted);white-space:nowrap;">${YCI.formatDate(r.createdAt)}</span>
+                                        </div>
+                                        ${r.hidden
+                            ? `<p style="font-size:12px;color:var(--muted);font-style:italic;margin:0;">Nhận xét đã bị ẩn.</p>`
+                            : r.comment ? `<p style="font-size:13px;color:var(--ink);margin:0;line-height:1.55;">${YCI.escapeHtml(r.comment)}</p>` : ""
+                        }
+                                    </div>`).join("")}
+                                </div>`;
+                            YCI.iconRefresh();
+                        })
+                        .catch(() => {});
+                }
+
                 YCI.iconRefresh();
             })
             .catch((error) => YCI.toast(error.message, "error"));
@@ -1282,6 +1348,31 @@
                         ${overdueWarn}
                         ${depositWarn}
                         ${qrBtn || pickupBtn || cancelBtn ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;">${qrBtn}${pickupBtn}${cancelBtn}</div>` : ""}
+
+                        ${status === "COMPLETED" ? (() => {
+                            const products = booking.bookingDetailDTOS || [];
+                            if (!products.length) return "";
+                            return `<div style="margin-top:8px;padding-top:12px;border-top:1px solid var(--line);">
+                                <p style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 8px;">
+                                    <i data-lucide="star" style="width:12px;height:12px;"></i> Đánh giá thiết bị đã thuê
+                                </p>
+                                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                                    ${products.map(d => {
+                                        const pid  = d.productBookingDTO?.idProduct;
+                                        const name = d.productBookingDTO?.nameProduct || "Thiết bị";
+                                        if (!pid) return "";
+                                        return `<button class="button ghost" type="button"
+                                            data-review-product="${pid}"
+                                            data-review-booking="${booking.idBooking}"
+                                            data-review-name="${YCI.escapeHtml(name)}"
+                                            style="font-size:12px;min-height:34px;gap:5px;padding:4px 12px;">
+                                            <i data-lucide="star" style="width:13px;height:13px;color:#f59e0b;"></i>
+                                            ${YCI.escapeHtml(name.length > 20 ? name.slice(0, 20) + "…" : name)}
+                                        </button>`;
+                                    }).join("")}
+                                </div>
+                            </div>`;
+                        })() : ""}
                     </article>`;
                 }).join("");
 
@@ -1343,9 +1434,154 @@
                             setTimeout(() => window.location.reload(), 500);
                         } catch (err) { YCI.toast(err.message, "error"); }
                     }
+
+                    // Đánh giá sản phẩm
+                    const reviewBtn = e.target.closest("[data-review-product]");
+                    if (reviewBtn) {
+                        const idProduct = Number(reviewBtn.dataset.reviewProduct);
+                        const idBooking = Number(reviewBtn.dataset.reviewBooking);
+                        const productName = reviewBtn.dataset.reviewName || "Sản phẩm";
+                        openReviewModal(idProduct, idBooking, productName, user.idUser, reviewBtn);
+                    }
                 });
             })
             .catch((error) => YCI.toast(error.message, "error"));
+    }
+
+    // ── Review modal (đánh giá sản phẩm từ đơn COMPLETED) ──────────────────
+    function openReviewModal(idProduct, idBooking, productName, idUser, triggerBtn) {
+        const MODAL_ID = "yciReviewModal";
+        document.getElementById(MODAL_ID)?.remove();
+
+        const html = `
+        <div id="${MODAL_ID}" class="pmodal-overlay is-open" aria-modal="true" role="dialog"
+             style="position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.5);
+                    display:flex;align-items:center;justify-content:center;padding:16px;
+                    visibility:visible;opacity:1;pointer-events:auto;">
+          <div class="pmodal-box" style="max-width:460px;width:100%;">
+            <div class="pmodal-header">
+              <div>
+                <p class="eyebrow" style="color:var(--teal-dark);">Đánh giá thiết bị</p>
+                <h2 id="reviewModalTitle" style="font-size:17px;">${YCI.escapeHtml(productName)}</h2>
+              </div>
+              <button class="bmodal-close" type="button" id="reviewModalClose" aria-label="Đóng">
+                <i data-lucide="x"></i>
+              </button>
+            </div>
+            <div class="pmodal-body" style="padding:20px 24px;">
+              <form id="reviewForm">
+                <!-- Chọn sao -->
+                <div style="margin-bottom:18px;">
+                  <label style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);display:block;margin-bottom:10px;">
+                    Xếp hạng <span style="color:var(--primary);">*</span>
+                  </label>
+                  <div id="starGroup" style="display:flex;gap:6px;">
+                    ${[1,2,3,4,5].map(s => `
+                    <button type="button" data-star="${s}"
+                      style="background:none;border:none;cursor:pointer;padding:2px;line-height:1;font-size:32px;color:#d1d5db;transition:color .15s;filter:drop-shadow(0 1px 1px rgba(0,0,0,.1));"
+                      aria-label="${s} sao">★</button>`).join("")}
+                  </div>
+                  <input type="hidden" id="reviewRating" value="0">
+                  <p id="starLabel" style="font-size:12px;color:var(--muted);margin:6px 0 0;min-height:16px;"></p>
+                </div>
+
+                <!-- Nhận xét -->
+                <div style="margin-bottom:20px;">
+                  <label style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);display:block;margin-bottom:6px;">
+                    Nhận xét <span style="color:var(--muted);font-weight:400;">(tuỳ chọn)</span>
+                  </label>
+                  <textarea id="reviewComment" rows="3" placeholder="Chất lượng thiết bị, trải nghiệm thuê, dịch vụ..."
+                    style="width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;
+                           font-size:14px;resize:vertical;background:#fff;box-sizing:border-box;"></textarea>
+                </div>
+
+                <div style="display:flex;gap:10px;justify-content:flex-end;">
+                  <button class="button ghost" type="button" id="reviewCancelBtn">Huỷ</button>
+                  <button class="button primary" type="submit" id="reviewSubmitBtn">
+                    <i data-lucide="send" style="width:14px;height:14px;"></i> Gửi đánh giá
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>`;
+
+        document.body.insertAdjacentHTML("beforeend", html);
+        YCI.iconRefresh();
+
+        const modal = document.getElementById(MODAL_ID);
+        const STAR_LABELS = ["", "Rất tệ", "Không tốt", "Bình thường", "Tốt", "Tuyệt vời!"];
+        let currentRating = 0;
+
+        // Kiểm tra đã review chưa
+        YCI.apiGet(`/api/review/check?idProduct=${idProduct}&idBooking=${idBooking}&idUser=${idUser}`)
+            .then(data => {
+                if (data?.reviewed) {
+                    document.getElementById("reviewForm").innerHTML = `
+                        <div style="text-align:center;padding:20px 0;">
+                            <div style="font-size:36px;margin-bottom:10px;">✅</div>
+                            <p style="font-weight:700;color:var(--teal-dark);margin:0 0 6px;">Bạn đã đánh giá thiết bị này rồi</p>
+                            <p style="font-size:13px;color:var(--muted);margin:0 0 20px;">Mỗi đơn thuê chỉ được đánh giá một lần.</p>
+                            <button class="button ghost" type="button" id="reviewCancelBtn2">Đóng</button>
+                        </div>`;
+                    document.getElementById("reviewCancelBtn2")?.addEventListener("click", closeModal);
+                    YCI.iconRefresh();
+                }
+            }).catch(() => {});
+
+        function setStars(n) {
+            currentRating = n;
+            document.getElementById("reviewRating").value = n;
+            document.querySelectorAll("#starGroup [data-star]").forEach(btn => {
+                const s = Number(btn.dataset.star);
+                btn.style.color = s <= n ? "#f59e0b" : "#d1d5db";
+            });
+            document.getElementById("starLabel").textContent = STAR_LABELS[n] || "";
+        }
+
+        document.querySelectorAll("#starGroup [data-star]").forEach(btn => {
+            btn.addEventListener("mouseenter", () => {
+                document.querySelectorAll("#starGroup [data-star]").forEach(b => {
+                    b.style.color = Number(b.dataset.star) <= Number(btn.dataset.star) ? "#fbbf24" : "#d1d5db";
+                });
+            });
+            btn.addEventListener("mouseleave", () => setStars(currentRating));
+            btn.addEventListener("click", () => setStars(Number(btn.dataset.star)));
+        });
+
+        function closeModal() { modal?.remove(); }
+        document.getElementById("reviewModalClose")?.addEventListener("click", closeModal);
+        document.getElementById("reviewCancelBtn")?.addEventListener("click", closeModal);
+        modal.addEventListener("click", e => { if (e.target === modal) closeModal(); });
+
+        document.getElementById("reviewForm").addEventListener("submit", async e => {
+            e.preventDefault();
+            const rating = Number(document.getElementById("reviewRating").value);
+            if (!rating) { YCI.toast("Vui lòng chọn số sao.", "error"); return; }
+            const comment = document.getElementById("reviewComment").value.trim();
+            const submitBtn = document.getElementById("reviewSubmitBtn");
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = `<i data-lucide="loader-2" style="width:14px;height:14px;animation:spin 1s linear infinite;"></i> Đang gửi...`;
+            YCI.iconRefresh();
+            try {
+                await YCI.apiJson("/api/review", "POST", { idProduct, idBooking, idUser, rating, comment });
+                YCI.toast("Cảm ơn bạn đã đánh giá! 🌟", "success");
+                // Đổi nút trigger sang "Đã đánh giá"
+                if (triggerBtn) {
+                    triggerBtn.disabled = true;
+                    triggerBtn.style.opacity = ".5";
+                    triggerBtn.style.cursor = "not-allowed";
+                    triggerBtn.innerHTML = `<i data-lucide="check-circle-2" style="width:13px;height:13px;color:#1c8f65;"></i> Đã đánh giá`;
+                    YCI.iconRefresh();
+                }
+                closeModal();
+            } catch (err) {
+                YCI.toast(err.message || "Gửi đánh giá thất bại.", "error");
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `<i data-lucide="send" style="width:14px;height:14px;"></i> Gửi đánh giá`;
+                YCI.iconRefresh();
+            }
+        });
     }
 
     // ── Helper: thêm tất cả sản phẩm combo vào cart + redirect booking ──

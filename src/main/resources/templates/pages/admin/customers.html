@@ -105,21 +105,20 @@
                         <label>Số điện thoại</label>
                         <input name="phone" type="tel" placeholder="0900 000 000">
                     </div>
-                    <div class="pform-field">
+                    <div class="pform-field span2">
                         <label>Mật khẩu <span class="required-mark">*</span></label>
                         <input name="password" type="password" placeholder="Tối thiểu 6 ký tự" required>
-                    </div>
-                    <div class="pform-field">
-                        <label>Vai trò</label>
-                        <select name="role">
-                            <option value="1">Khách hàng</option>
-                            <option value="2">Nhân viên</option>
-                            <option value="0">Quản trị viên</option>
-                        </select>
                     </div>
                     <div class="pform-field span2">
                         <label>Địa chỉ</label>
                         <input name="address" type="text" placeholder="Số nhà, đường, quận...">
+                    </div>
+                    <div class="pform-field span2">
+                        <label>Vai trò</label>
+                        <div id="addRolesCheckboxes" style="display:flex;flex-wrap:wrap;gap:8px;padding:4px 0;">
+                            <!-- Render bằng JS -->
+                        </div>
+                        <select name="role" id="addRoleFallback" style="display:none;"><option value="1">Khách hàng</option></select>
                     </div>
                 </div>
                 <div class="pmodal-footer" style="margin-top:20px;padding:16px 0 0;border-top:1px solid var(--line);">
@@ -168,8 +167,12 @@
                         <input name="address" id="editAddress" type="text">
                     </div>
                     <div class="pform-field span2">
-                        <label>Vai trò</label>
-                        <select name="role" id="editRole">
+                        <label>Vai trò <span class="required-mark">*</span></label>
+                        <div id="editRolesCheckboxes" style="display:flex;flex-wrap:wrap;gap:10px;padding:10px 0;">
+                            <!-- Các checkbox role sẽ được render bằng JS -->
+                        </div>
+                        <!-- Giữ select ẩn để tương thích JS cũ -->
+                        <select name="role" id="editRole" style="display:none;">
                             <option value="1">Khách hàng</option>
                             <option value="2">Nhân viên</option>
                             <option value="0">Quản trị viên</option>

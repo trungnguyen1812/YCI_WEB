@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body th:attr="data-page=${pageName}">
+<header th:replace="~{fragments/layout :: siteHeader}"></header>
+<section th:replace="~{fragments/layout :: flash}"></section>
+
+<main class="admin-layout">
+    <aside th:replace="~{fragments/layout :: adminSidebar}"></aside>
+    <section class="admin-content">
+
+        <div class="admin-heading">
+            <div>
+                <p class="eyebrow">Nội dung</p>
+                <h1>Quản lý đánh giá</h1>
+                <p>Xem, lọc và xóa đánh giá sản phẩm từ khách hàng.</p>
+            </div>
+            <button class="button ghost" type="button" data-refresh-reviews>
+                <i data-lucide="refresh-cw"></i> Tải lại
+            </button>
+        </div>
+
+        <!-- Thống kê nhanh -->
+        <section class="info-grid" style="margin-bottom:20px;" data-review-stats>
+            <div class="info-card"><strong data-stat-total>—</strong><p class="muted">Tổng đánh giá</p></div>
+            <div class="info-card"><strong data-stat-avg>—</strong><p class="muted">Điểm trung bình</p></div>
+            <div class="info-card"><strong data-stat-five>—</strong><p class="muted">5 sao</p></div>
+            <div class="info-card"><strong data-stat-one>—</strong><p class="muted">1–2 sao (cần xem)</p></div>
+            <div class="info-card" style="border-color:#fde68a;background:#fffbeb;">
+                <strong data-stat-auto style="color:#b45309;">—</strong>
+                <p class="muted">Tự động ẩn</p>
+            </div>
+        </section>
+
+        <!-- Bộ lọc -->
+        <section class="toolbar surface" style="margin-bottom:16px;">
+            <div class="toolbar-search">
+                <i data-lucide="search" class="toolbar-search-icon"></i>
+                <input type="search" placeholder="Tìm sản phẩm, nội dung, tên khách..."
+                       data-review-search>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
+                <label style="font-size:13px;color:var(--muted);white-space:nowrap;">Lọc sao:</label>
+                <div class="segmented" id="reviewStarFilter">
+                    <button class="segment is-active" type="button" data-star-filter="0">Tất cả</button>
+                    <button class="segment" type="button" data-star-filter="5">★ 5</button>
+                    <button class="segment" type="button" data-star-filter="4">★ 4</button>
+                    <button class="segment" type="button" data-star-filter="3">★ 3</button>
+                    <button class="segment" type="button" data-star-filter="2">★ 2</button>
+                    <button class="segment" type="button" data-star-filter="1">★ 1</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Bảng đánh giá -->
+        <section class="surface table-wrap" style="padding:0;overflow:hidden;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th style="width:40px;">#</th>
+                        <th>Sản phẩm</th>
+                        <th>Khách hàng</th>
+                        <th style="width:100px;">Xếp hạng</th>
+                        <th>Nội dung</th>
+                        <th>Mã đơn</th>
+                        <th>Ngày đánh giá</th>
+                        <th style="width:60px;"></th>
+                    </tr>
+                </thead>
+                <tbody data-reviews-table></tbody>
+            </table>
+        </section>
+
+        <div id="pgReviews" style="margin-top:16px;"></div>
+
+    </section>
+</main>
+
+<!-- Modal xem chi tiết / xác nhận xóa -->
+<div class="bmodal-overlay" id="reviewDeleteModal" aria-modal="true" role="dialog" hidden>
+    <div class="bmodal-box" style="max-width:420px;">
+        <div class="bmodal-header">
+            <div class="bmodal-title-group">
+                <p class="eyebrow" style="color:var(--danger);">Xác nhận xóa</p>
+                <h2>Xóa đánh giá này?</h2>
+            </div>
+            <button class="bmodal-close" type="button" id="reviewDeleteClose" aria-label="Đóng">
+                <i data-lucide="x"></i>
+            </button>
+        </div>
+        <div class="bmodal-body" style="padding:20px 24px;">
+            <div id="reviewDeletePreview" style="background:var(--surface-2);border-radius:10px;padding:14px 16px;margin-bottom:20px;font-size:13px;"></div>
+            <p style="font-size:13px;color:var(--muted);margin:0 0 20px;">
+                Thao tác này không thể hoàn tác. Đánh giá sẽ bị xóa vĩnh viễn.
+            </p>
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+                <button class="button ghost" type="button" id="reviewDeleteCancel">Huỷ</button>
+                <button class="button" type="button" id="reviewDeleteConfirm"
+                        style="background:var(--danger);color:#fff;border-color:var(--danger);">
+                    <i data-lucide="trash-2"></i> Xóa
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div th:replace="~{fragments/layout :: scripts}"></div>
+</body>
+</html>

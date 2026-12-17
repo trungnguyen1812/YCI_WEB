@@ -118,6 +118,19 @@
     .header-actions {
         gap: 6px;
     }
+
+    /* Search box thu nhỏ trên mobile */
+    .header-search-box {
+        width: 200px;
+    }
+    @keyframes searchExpand {
+        from { width: 36px; opacity: 0; }
+        to   { width: 200px; opacity: 1; }
+    }
+    .header-search-dropdown {
+        width: calc(100vw - 28px);
+        right: -60px;
+    }
 }
 
 /* Ẩn hamburger trên desktop */

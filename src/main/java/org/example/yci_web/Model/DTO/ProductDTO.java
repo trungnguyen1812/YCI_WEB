@@ -31,4 +31,6 @@ public class ProductDTO {
     private String status;
     private Boolean active;
     private List<RentalPriceDTO> rentalPriceDTOS;
+    private Double avgRating;
+    private Long totalReviews;
 }

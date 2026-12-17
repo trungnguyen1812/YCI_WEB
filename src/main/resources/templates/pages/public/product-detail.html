@@ -32,12 +32,24 @@
                 <div data-product-prices></div>
             </div>
             <div class="detail-actions" data-product-actions>
-                <button th:if="${currentUser == null or currentUser.role == null or currentUser.role != 0}" class="button primary" type="button" data-add-current-product>
+                <button th:if="${currentUser == null or !currentUser.admin}" class="button primary" type="button" data-add-current-product>
                     <i data-lucide="plus"></i> Thêm vào đơn
                 </button>
-                <a th:if="${currentUser == null or currentUser.role == null or currentUser.role != 0}" class="button ghost" th:href="@{/booking}">Đặt lịch</a>
-                <span th:if="${currentUser != null and currentUser.role != null and currentUser.role == 0}" class="price-chip subtle">Quản trị viên chỉ xem thông tin thiết bị.</span>
+                <a th:if="${currentUser == null or !currentUser.admin}" class="button ghost" th:href="@{/booking}">Đặt lịch</a>
+                <span th:if="${currentUser != null and currentUser.admin}" class="price-chip subtle">Quản trị viên chỉ xem thông tin thiết bị.</span>
             </div>
+        </div>
+    </section>
+
+    <!-- ── Đánh giá từ khách hàng ─────────────────────────── -->
+    <section class="surface" style="margin-top:24px;padding:24px 28px;">
+        <h2 style="font-size:17px;margin:0 0 4px;display:flex;align-items:center;gap:8px;">
+            <i data-lucide="star" style="width:17px;height:17px;color:#f59e0b;"></i>
+            Đánh giá từ khách hàng
+        </h2>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 16px;">Nhận xét thực tế từ những người đã thuê thiết bị này.</p>
+        <div data-product-reviews>
+            <div style="text-align:center;padding:20px;color:var(--muted);font-size:14px;">Đang tải đánh giá...</div>
         </div>
     </section>
 </main>

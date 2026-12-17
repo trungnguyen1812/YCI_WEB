@@ -44,6 +44,8 @@ public class ProductServiceImpl implements ProductService {
     ImageRepository imageRepository;
     @Autowired
     ModelMapper modelMapper;
+    @Autowired
+    ProductReviewRepository productReviewRepository;
 
     // ── Helper: map ProductEntity → ProductDTO ──────────────────
     private ProductDTO toProductDTO(ProductEntity p) {
@@ -71,6 +73,12 @@ public class ProductServiceImpl implements ProductService {
             priceDTOS.add(priceDTO);
         }
         dto.setRentalPriceDTOS(priceDTOS);
+
+        // Rating summary
+        double avg = productReviewRepository.avgRatingByProductId(p.getIdProduct());
+        long   cnt = productReviewRepository.countByProductId(p.getIdProduct());
+        dto.setAvgRating(Math.round(avg * 10.0) / 10.0);
+        dto.setTotalReviews(cnt);
 
         return dto;
     }

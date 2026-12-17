@@ -91,6 +91,63 @@
 
         </section>
 
+        <!-- Hàng Zalo / Liên hệ shop -->
+        <section class="settings-grid" style="margin-top:20px;">
+
+            <div class="surface settings-panel">
+                <h2><i data-lucide="shield-ban" style="width:15px;height:15px;"></i> Từ cấm (lọc đánh giá)</h2>
+                <p class="settings-hint">
+                    Nhận xét chứa từ trong danh sách này sẽ bị <strong>tự động ẩn</strong> khi khách gửi.
+                    Nhập từ có dấu hoặc không dấu đều được — hệ thống tự chuẩn hóa.
+                </p>
+                <!-- Test nhanh -->
+                <div style="display:flex;gap:8px;margin-bottom:10px;">
+                    <input id="bannedTestInput" type="text" placeholder='Thử nhập câu cần kiểm tra...' style="flex:1;">
+                    <button class="button ghost" type="button" id="bannedTestBtn" style="white-space:nowrap;">
+                        <i data-lucide="flask-conical" style="width:13px;height:13px;"></i> Kiểm tra
+                    </button>
+                </div>
+                <div id="bannedTestResult" style="display:none;font-size:12px;padding:7px 10px;border-radius:8px;margin-bottom:10px;"></div>
+                <!-- Thêm từ -->
+                <form class="inline-form" id="bannedWordForm">
+                    <input id="bannedWordInput" type="text" placeholder="Nhập từ cấm (VD: đĩ, địt mẹ...)" required style="flex:1;">
+                    <button class="icon-button" type="submit" aria-label="Thêm" title="Thêm">
+                        <i data-lucide="plus"></i>
+                    </button>
+                </form>
+                <div class="compact-list" id="bannedWordList" style="margin-top:10px;max-height:260px;overflow-y:auto;"></div>
+            </div>
+
+        </section>        <section class="settings-grid" style="margin-top:20px;">
+
+            <div class="surface settings-panel">
+                <h2><i data-lucide="message-circle" style="width:15px;height:15px;"></i> Liên hệ &amp; Mạng xã hội</h2>
+                <p class="settings-hint">
+                    Link Zalo OA hoặc Zalo cá nhân của shop. Hiển thị dưới dạng nút nổi góc dưới phải trên mọi trang để khách liên hệ nhanh.
+                </p>
+                <form class="inline-form tall" data-site-setting-form>
+                    <label style="font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:4px;">Link Zalo</label>
+                    <div style="display:flex;gap:8px;align-items:center;">
+                        <input name="public_zalo_link" type="url"
+                               placeholder="https://zalo.me/0xxxxxxxxx hoặc https://zalo.me/g/xxxxxxx"
+                               style="flex:1;"
+                               data-site-setting-input="public_zalo_link">
+                        <button class="icon-button" type="submit" aria-label="Lưu" title="Lưu">
+                            <i data-lucide="save"></i>
+                        </button>
+                    </div>
+                    <p class="settings-hint" style="margin-top:6px;">
+                        Zalo cá nhân: <code>https://zalo.me/0912345678</code> &nbsp;|&nbsp;
+                        Zalo OA: <code>https://zalo.me/g/abcxyz</code>
+                    </p>
+                </form>
+                <div id="siteSettingSaved" style="display:none;margin-top:8px;font-size:13px;color:var(--teal-dark);font-weight:600;">
+                    <i data-lucide="check-circle-2" style="width:13px;height:13px;"></i> Đã lưu
+                </div>
+            </div>
+
+        </section>
+
         <!-- Hàng 3: 2 cột quy định -->
         <section class="settings-grid" style="margin-top:20px;">
 

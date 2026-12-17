@@ -29,7 +29,7 @@ public class SepayController {
 
     private boolean isAdmin(HttpSession session) {
         UserDTO u = currentUser(session);
-        return u != null && u.getRole() != null && u.getRole() == 0;
+        return u != null && u.isAdmin();
     }
 
     // ══════════════════════════════════════════════════════════

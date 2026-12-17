@@ -5,6 +5,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.Set;
+
 @Getter
 @Setter
 @AllArgsConstructor
@@ -15,5 +17,15 @@ public class AdminCreateUserRequest {
     private String password;
     private String email;
     private String address;
-    private Integer role; // 0=admin, 1=customer, 2=staff
+
+    /**
+     * Danh sách tên role: "ADMIN", "STAFF", "CUSTOMER".
+     * Nếu null/rỗng sẽ mặc định gán CUSTOMER.
+     */
+    private Set<String> roles;
+
+    /**
+     * Giữ lại field role integer để tương thích với client cũ (0=admin, 1=customer, 2=staff).
+     */
+    private Integer role;
 }
